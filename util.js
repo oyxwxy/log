@@ -251,22 +251,76 @@ async function loadBitmap(file) {
 }
 
 /** 업로드 전 긴 변을 max px로 줄입니다. gif/svg는 그대로. */
-export async function resizeImage(file, max = 1600, quality = 0.88) {
-  if (/gif|svg/.test(file.type)) return file;
-  const bmp = await loadBitmap(file);
-  const w = bmp.width;
-  const hgt = bmp.height;
-  const k = Math.min(1, max / Math.max(w, hgt));
-  const cv = document.createElement('canvas');
-  cv.width = Math.round(w * k);
-  cv.height = Math.round(hgt * k);
-  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-  const type = file.type === 'image/png' ? 'image/png' : 'image/webp';
-  const blob = await new Promise((r) => cv.toBlob(r, type, quality));
-  return blob || file;
+// 모든 업로드 이미지는 캔버스로 다시 그려서 내보내므로 EXIF(위치·기기·촬영시각)·ICC·XMP 같은 메타데이터가 남지 않습니다.
+// (EXIF 회전값은 그림에 먼저 반영됩니다.) GIF는 움직임을 지키려고 프레임은 그대로 두고 메타데이터 블록만 걸러냅니다.
+async function sanitizeGif(file) {
+  const b = new Uint8Array(await file.arrayBuffer());
+  if (String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') throw new Error('올바른 GIF가 아니에요.');
+  const parts = [];
+  const take = (i, j) => parts.push(b.subarray(i, j));
+  let p = 0;
+  take(0, 6); p = 6;
+  const flags = b[p + 4];
+  take(p, p + 7); p += 7;
+  if (flags & 0x80) { const n = 3 * (1 << ((flags & 7) + 1)); take(p, p + n); p += n; }
+  while (p < b.length) {
+    const t = b[p];
+    if (t === 0x3b) { parts.push(new Uint8Array([0x3b])); break; }
+    if (t === 0x2c) {
+      const f = b[p + 9];
+      let len = 10;
+      if (f & 0x80) len += 3 * (1 << ((f & 7) + 1));
+      take(p, p + len); p += len;
+      take(p, p + 1); p += 1;
+      while (b[p] !== 0) { const n = b[p]; take(p, p + n + 1); p += n + 1; }
+      take(p, p + 1); p += 1;
+      continue;
+    }
+    if (t === 0x21) {
+      const label = b[p + 1];
+      let q = p + 2;
+      while (b[q] !== 0) q += b[q] + 1;
+      q += 1;
+      const netscape = label === 0xff && String.fromCharCode(...b.subarray(p + 3, p + 14)) === 'NETSCAPE2.0';
+      if (label === 0xf9 || netscape) take(p, q);
+      p = q;
+      continue;
+    }
+    break;
+  }
+  return new Blob(parts, { type: 'image/gif' });
 }
 
-/** 이미지 → ASCII 문자열 */
+async function bitmapToBlob(bmp, w, hgt, sx, sy, sw, sh, file, quality) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = hgt;
+  const g = cv.getContext('2d');
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, hgt);
+  const type = file.type === 'image/png' || file.type === 'image/svg+xml' ? 'image/png' : 'image/webp';
+  const blob = await new Promise((r) => cv.toBlob(r, type, quality));
+  if (!blob) throw new Error('이미지를 처리하지 못했어요.');
+  return blob;
+}
+
+export async function resizeImage(file, max = 1600, quality = 0.88) {
+  if (file.type === 'image/gif') return sanitizeGif(file);
+  const bmp = await loadBitmap(file);
+  const w = bmp.width, hgt = bmp.height;
+  if (!w || !hgt) throw new Error('이미지 크기를 읽지 못했어요.');
+  const k = Math.min(1, max / Math.max(w, hgt));
+  return bitmapToBlob(bmp, Math.round(w * k), Math.round(hgt * k), 0, 0, w, hgt, file, quality);
+}
+
+/** 프로필 사진: 가운데를 정사각형으로 잘라 size×size 로 (메타데이터 제거 포함) */
+export async function squareImage(file, size = 384) {
+  if (file.type === 'image/gif') return sanitizeGif(file);
+  const bmp = await loadBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  if (!side) throw new Error('이미지 크기를 읽지 못했어요.');
+  const out = Math.min(size, side);
+  return bitmapToBlob(bmp, out, out, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, file, 0.9);
+}
+
 export async function imageToAscii(file, cols = 80, { invert = false, ramp = ' .:-=+*#%@' } = {}) {
   const bmp = await loadBitmap(file);
   const rows = Math.max(1, Math.round((cols * bmp.height) / bmp.width / 2));

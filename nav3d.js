@@ -55,7 +55,8 @@ function canvasTex(T, w, hgt, draw) {
   return tex;
 }
 
-const gloss = (T, color, o = {}) => new T.MeshPhysicalMaterial({ color, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, ...o });
+// 로우폴리: 광택 없이 면이 살짝 보이는 매트한 재질
+const gloss = (T, color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, flatShading: true, ...o });
 
 /* ───────────────────────── 다이얼: 금속 원판을 직접 돌려서 연다 ───────────────────────── */
 function dial(c) {
@@ -68,7 +69,7 @@ function dial(c) {
   const need = (k) => (k + 1) * STEP;
   const R_DISC = 3.0, R_HOLE = 0.46, R_RING = 2.15;
 
-  const base = new T.Mesh(new T.CylinderGeometry(3.45, 3.45, 0.5, 72), new T.MeshPhysicalMaterial({ color: 0xf2f5f3, roughness: 0.35, metalness: 0.25, clearcoat: 0.6 }));
+  const base = new T.Mesh(new T.CylinderGeometry(3.45, 3.45, 0.5, 36), gloss(T, 0xf2f5f3));
   base.rotation.x = Math.PI / 2; base.position.z = -0.55; root.add(base);
 
   const backTex = canvasTex(T, 1024, 1024, (g) => {
@@ -90,12 +91,12 @@ function dial(c) {
     sh.holes.push(hp);
   }
   const disc = new T.Mesh(
-    new T.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3, curveSegments: 48 }),
-    new T.MeshPhysicalMaterial({ color: 0xdfe8e3, roughness: 0.22, metalness: 0.7, clearcoat: 0.8 })
+    new T.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, curveSegments: 20 }),
+    gloss(T, 0xdfe8e3)
   );
   disc.position.z = -0.1; root.add(disc);
 
-  const cap = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.2, 48), gloss(T, 0x1fd17f));
+  const cap = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.2, 24), gloss(T, 0x1fd17f));
   cap.rotation.x = Math.PI / 2; cap.position.z = 0.24; root.add(cap);
   const capTop = new T.Mesh(new T.CircleGeometry(0.8, 48), new T.MeshBasicMaterial({
     map: canvasTex(T, 256, 256, (g) => {
@@ -107,7 +108,7 @@ function dial(c) {
 
   const stop = new T.Mesh(new T.BoxGeometry(0.55, 0.16, 0.4), gloss(T, 0xff4f9a));
   stop.position.set(Math.cos(STOP) * 3.1, Math.sin(STOP) * 3.1, 0.1); stop.rotation.z = STOP; root.add(stop);
-  const rim = new T.Mesh(new T.TorusGeometry(3.3, 0.025, 8, 120), new T.MeshBasicMaterial({ color: 0x1fd17f }));
+  const rim = new T.Mesh(new T.TorusGeometry(3.3, 0.025, 6, 48), new T.MeshBasicMaterial({ color: 0x1fd17f }));
   rim.position.z = 0.05; root.add(rim);
 
   panel.replaceChildren(
@@ -188,22 +189,22 @@ function dial(c) {
 function slot(c) {
   const { T, scene, posts, go, panel } = c;
   const root = new T.Group(); scene.add(root);
-  const white = gloss(T, 0xf4f7f5, { roughness: 0.28 });
+  const white = gloss(T, 0xf4f7f5);
 
   const w = 2.2, hh = 2.7, r = 0.6;
   const s = new T.Shape();
   s.moveTo(-w + r, -hh); s.lineTo(w - r, -hh); s.quadraticCurveTo(w, -hh, w, -hh + r); s.lineTo(w, hh - r); s.quadraticCurveTo(w, hh, w - r, hh);
   s.lineTo(-w + r, hh); s.quadraticCurveTo(-w, hh, -w, hh - r); s.lineTo(-w, -hh + r); s.quadraticCurveTo(-w, -hh, -w + r, -hh);
-  const bodyGeo = new T.ExtrudeGeometry(s, { depth: 1.4, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 4, curveSegments: 16 });
+  const bodyGeo = new T.ExtrudeGeometry(s, { depth: 1.4, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 2, curveSegments: 6 });
   bodyGeo.translate(0, 0, -0.7);
   const body = new T.Mesh(bodyGeo, white); body.position.y = -0.2; root.add(body);
 
-  const dome = new T.Mesh(new T.SphereGeometry(2.2, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), gloss(T, 0x1fd17f));
+  const dome = new T.Mesh(new T.SphereGeometry(2.2, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), gloss(T, 0x1fd17f));
   dome.scale.z = 0.75; dome.position.y = 2.45; root.add(dome);
 
   const bulbs = [];
   for (let i = 0; i < 9; i++) {
-    const m = new T.Mesh(new T.SphereGeometry(0.1, 16, 12), new T.MeshStandardMaterial({ color: 0xffffff, emissive: i % 2 ? 0xff4f9a : 0x1fd17f, emissiveIntensity: 0.6 }));
+    const m = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, emissive: i % 2 ? 0xff4f9a : 0x1fd17f, emissiveIntensity: 0.6 }));
     m.position.set(-1.6 + i * 0.4, 2.0, 0.9); root.add(m); bulbs.push(m);
   }
 
@@ -240,10 +241,10 @@ function slot(c) {
   }
 
   const lever = new T.Group(); lever.position.set(2.65, 0.4, 0.2); root.add(lever);
-  const arm = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 1.7, 16), new T.MeshStandardMaterial({ color: 0xcfd6d2, metalness: 0.8, roughness: 0.25 }));
+  const arm = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 1.7, 10), new T.MeshStandardMaterial({ color: 0xcfd6d2, metalness: 0.2, roughness: 0.6, flatShading: true }));
   arm.position.y = 0.85; lever.add(arm);
-  const ball = new T.Mesh(new T.SphereGeometry(0.3, 32, 20), gloss(T, 0xff4f9a)); ball.position.y = 1.75; lever.add(ball);
-  const hub = new T.Mesh(new T.SphereGeometry(0.16, 16, 12), new T.MeshStandardMaterial({ color: 0xcfd6d2, metalness: 0.8, roughness: 0.3 })); lever.add(hub);
+  const ball = new T.Mesh(new T.SphereGeometry(0.3, 14, 10), gloss(T, 0xff4f9a)); ball.position.y = 1.75; lever.add(ball);
+  const hub = new T.Mesh(new T.SphereGeometry(0.16, 8, 6), new T.MeshStandardMaterial({ color: 0xcfd6d2, metalness: 0.2, roughness: 0.6, flatShading: true })); lever.add(hub);
 
   let leverT = -1, spinT = 0, busy = false;
   const status = h('p', { class: 'nav-hint' }, '레버를 당겨 보세요.');
@@ -361,8 +362,8 @@ function mapNav(c) {
   const pins = list.map((p, i) => {
     const acc = accentOf(p);
     const g = new T.Group(); g.position.copy(pts[i]); g.scale.setScalar(0.001);
-    const cone = new T.Mesh(new T.ConeGeometry(0.2, 0.6, 20).rotateX(-Math.PI / 2), gloss(T, acc)); cone.position.z = 0.3;
-    const head = new T.Mesh(new T.SphereGeometry(0.28, 28, 18), gloss(T, acc)); head.position.z = 0.7;
+    const cone = new T.Mesh(new T.ConeGeometry(0.2, 0.6, 8).rotateX(-Math.PI / 2), gloss(T, acc)); cone.position.z = 0.3;
+    const head = new T.Mesh(new T.SphereGeometry(0.28, 12, 8), gloss(T, acc)); head.position.z = 0.7;
     const num = new T.Sprite(new T.SpriteMaterial({
       map: canvasTex(T, 64, 64, (gg) => { gg.fillStyle = '#fff'; gg.font = '46px "DungGeunMo", "Malgun Gothic", sans-serif'; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText(String(i + 1), 32, 34); }),
       transparent: true,

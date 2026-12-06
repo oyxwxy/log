@@ -27,7 +27,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { genId, genCode, resizeImage } from './util.js';
+import { genId, genCode, resizeImage, squareImage } from './util.js';
 
 // ───────────── session ─────────────
 export const session = { user: null, profile: null, ready: false };
@@ -263,11 +263,11 @@ export async function addComment(postId, { name, body, kind = 'text' }) {
 export const deleteComment = (postId, cid) => deleteDoc(doc(db, 'posts', postId, 'comments', cid));
 
 // ───────────── images (imgbb) ─────────────
-export async function uploadImage(file) {
+export async function uploadImage(file, { avatar = false } = {}) {
   if (!session.user) throw new Error('로그인이 필요해요.');
-  const blob = await resizeImage(file, 1600);
+  const blob = avatar ? await squareImage(file, 384) : await resizeImage(file, 1600);
   const fd = new FormData();
-  fd.append('image', blob, file.name || 'image');
+  fd.append('image', blob, 'image');
   let res;
   try {
     res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
@@ -302,12 +302,24 @@ export const setUserRole = (uid, role) => updateDoc(doc(db, 'users', uid), { rol
 export const renameUser = (uid, displayName) => updateDoc(doc(db, 'users', uid), { displayName });
 
 // ───────────── profile ─────────────
+const userCache = new Map();
 export async function getUser(uid) {
   const s = await getDoc(doc(db, 'users', uid));
-  return s.exists() ? { uid, ...s.data() } : null;
+  const u = s.exists() ? { uid, ...s.data() } : null;
+  userCache.set(uid, Promise.resolve(u));
+  return u;
 }
-export async function saveProfile(uid, { displayName, bio, accent }) {
-  await updateDoc(doc(db, 'users', uid), { displayName, bio, accent });
+/** 타임라인에서 작성자 프로필(프사)을 가볍게 가져오기 — 같은 사람은 한 번만 읽어요 */
+export function getUserCached(uid) {
+  if (!uid) return Promise.resolve(null);
+  if (!userCache.has(uid)) userCache.set(uid, getUser(uid).catch(() => null));
+  return userCache.get(uid);
+}
+export async function saveProfile(uid, { displayName, bio, accent, avatar }) {
+  const data = { displayName, bio, accent };
+  if (avatar !== undefined) data.avatar = avatar;
+  await updateDoc(doc(db, 'users', uid), data);
+  userCache.delete(uid);
   await refreshProfile();
 }
 export async function listUserPosts(uid) {

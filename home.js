@@ -1,16 +1,16 @@
 // 홈: 공용 타임라인 + 3D 둘러보기(다이얼 · 슬롯 · 지도 · 메모). 글은 실시간으로 올라옵니다.
 import { h, toast, mdLite, formatDate, clip, imageToAscii, storage, prefersReducedMotion } from './util.js';
-import { subscribePosts, DEMO_POSTS, createPost, session, isMember, onSession } from './store.js';
+import { subscribePosts, DEMO_POSTS, createPost, session, isMember, onSession, getUserCached } from './store.js';
+import { colorPicker } from './colorpicker.js';
 import { createHero } from './hero3d.js';
 import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
 import { SKINS } from './skins.js';
 
-const MODES = [
-  { id: 'feed', label: '타임라인', icon: '≡' },
-  { id: 'dial', label: '다이얼', icon: '☎' },
-  { id: 'slot', label: '슬롯', icon: '♥' },
-  { id: 'map', label: '지도', icon: '⌖' },
-  { id: 'memo', label: '메모', icon: '✎' },
+const DOCK = [
+  { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' },
+  { id: 'slot', icon: '♥', label: '랜덤 뽑기', sub: '슬롯' },
+  { id: 'map', icon: '⌖', label: '지도로 걷기', sub: '지도' },
+  { id: 'memo', icon: '✎', label: '메모 벽', sub: '메모' },
 ];
 
 const LOGO = String.raw` _      ___   ___   ____
@@ -19,10 +19,12 @@ const LOGO = String.raw` _      ___   ___   ____
 | |___| |_| | |_| | |_| |
 |_____|\___/ \___/ \____|`;
 
-function cube(name, acc) {
+function cube(name, acc, uid) {
   const face = (cls) => h('i', { class: cls }, [...(name || '?')][0].toUpperCase());
-  return h('span', { class: 'cube-wrap', style: `--acc:${acc}`, 'aria-hidden': 'true' },
+  const wrap = h('span', { class: 'cube-wrap', style: `--acc:${acc}`, 'aria-hidden': 'true' },
     h('span', { class: 'cube' }, face('f'), face('b'), face('r'), face('l'), face('t'), face('d')));
+  if (uid) getUserCached(uid).then((u) => { if (u?.avatar) wrap.replaceWith(h('img', { class: 'ava', src: u.avatar, alt: '', loading: 'lazy' })); });
+  return wrap;
 }
 
 export default async function home(ctx) {
@@ -31,11 +33,6 @@ export default async function home(ctx) {
   let alive = true;
   const go = (p) => navigate(`/p/${p.id}`);
 
-  let mode = storage.get('loog.mode');
-  const qv = ctx.query.get('v');
-  if (!MODES.some((m) => m.id === mode)) mode = 'feed';
-  if (qv && MODES.some((m) => m.id === qv)) mode = qv;
-  let page = 0;
   let all = [];
   let demo = false;
 
@@ -55,7 +52,7 @@ export default async function home(ctx) {
   function mountHero() {
     if (hero3d) return;
     const my = ++heroToken;
-    createHero(stage).then((r) => { if (!alive || my !== heroToken || mode !== 'feed') r.destroy(); else hero3d = r; });
+    createHero(stage).then((r) => { if (!alive || my !== heroToken) r.destroy(); else hero3d = r; });
   }
   function unmountHero() { heroToken++; hero3d?.destroy(); hero3d = null; }
 
@@ -70,19 +67,18 @@ export default async function home(ctx) {
       return;
     }
     const ta = h('textarea', { rows: 3, maxlength: 4000, placeholder: '지금 이 세계에 남길 한 줄…' });
-    const swatches = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '포인트 색' });
     const skins = h('div', { class: 'skin-chips', role: 'radiogroup', 'aria-label': '글 모양' });
-    const color = h('input', { type: 'color', value: accent, 'aria-label': '직접 고르기' });
+    const quick = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '포인트 색' });
+    const cp = colorPicker({ value: accent, onChange(c) { accent = c; storage.set('loog.accent', c); paint(); } });
     const paint = () => {
       composer.style.setProperty('--acc', accent);
-      swatches.replaceChildren(...[GREEN, PINK].map((c) =>
+      quick.replaceChildren(...[GREEN, PINK].map((c) =>
         h('button', { type: 'button', class: 'sw' + (accent.toLowerCase() === c ? ' on' : ''), style: `--c:${c}`, 'aria-label': c === GREEN ? '초록' : '핑크',
-          onClick() { accent = c; color.value = c; storage.set('loog.accent', c); paint(); } })), color);
+          onClick() { accent = c; cp.set(c); storage.set('loog.accent', c); paint(); } })));
       skins.replaceChildren(...SKINS.map((k) =>
         h('button', { type: 'button', class: 'chip-btn' + (skin === k.id ? ' on' : ''), title: k.desc, 'aria-pressed': skin === k.id ? 'true' : 'false',
           onClick() { skin = k.id; storage.set('loog.skin', k.id); paint(); } }, k.glyph + ' ' + k.name)));
     };
-    color.addEventListener('input', () => { accent = color.value; storage.set('loog.accent', accent); paint(); });
     paint();
 
     const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
@@ -110,7 +106,7 @@ export default async function home(ctx) {
       } finally { send.disabled = false; }
     });
     composer.replaceChildren(ta, skins,
-      h('div', { class: 'tools' }, swatches,
+      h('div', { class: 'tools' }, quick, cp.el,
         h('button', { class: 'btn ghost', type: 'button', onClick() { file.click(); } }, 'ASCII 이미지'), file,
         h('span', { class: 'grow' }), send));
   }
@@ -141,7 +137,7 @@ export default async function home(ctx) {
       : h('a', { class: 'name', href: `/u/${p.authorUid}`, 'data-link': '' }, p.authorName || 'anonymous');
     const slot = h('li', { class: 'slot', style: `--i:${n % 10};--d:${Math.min(n, 12)}` },
       h('article', { class: `card skin-${skinId}`, style: `--acc:${acc}` },
-        cube(p.authorName, acc),
+        cube(p.authorName, acc, p.demo ? null : p.authorUid),
         h('div', { class: 'card-main' },
           h('div', { class: 'who' }, nameEl,
             h('a', { class: 'when', href: `/p/${p.id}`, 'data-link': '' }, p.createdAt ? formatDate(p.createdAt) : '방금'),
@@ -166,45 +162,57 @@ export default async function home(ctx) {
     first = false;
   }
 
-  // ── 모드 전환 ──
-  const tabs = h('nav', { class: 'mode-tabs', 'aria-label': '보기 방식' });
-  const body = h('div', { class: 'home-body' });
-  const root = h('section', { class: 'home' }, hero, tabs, body);
-  let navInst = null, navToken = 0, sig = '', redraw = 0;
+  // ── 도크(오브젝트 버튼) + 팝업 ──
+  const dock = h('nav', { class: 'dock', 'aria-label': '글 둘러보기' },
+    h('span', { class: 'dock-h' }, '추천글 · 랜덤글 보러 가기'),
+    ...DOCK.map((d) => h('button', { type: 'button', class: 'dock-btn', onClick() { openModal(d.id); } },
+      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label), h('small', {}, d.sub))));
+  const body = h('div', { class: 'home-body' }, feedWrap);
+  const root = h('section', { class: 'home' }, hero, dock, body);
 
-  function drawTabs() {
-    tabs.replaceChildren(...MODES.map((m) =>
-      h('button', { type: 'button', class: 'tab' + (m.id === mode ? ' on' : ''), 'aria-pressed': m.id === mode ? 'true' : 'false',
-        onClick() { if (mode === m.id) return; mode = m.id; page = 0; storage.set('loog.mode', mode); drawMode(); } },
-        h('span', { class: 'tab-ico' }, m.icon), h('span', {}, m.label))));
-  }
-
-  function drawMode() {
+  let modal = null, modalKind = null, mPage = 0, navInst = null, navToken = 0, sig = '', redraw = 0;
+  const onKey = (e) => { if (e.key === 'Escape') closeModal(); };
+  function closeModal() {
     navInst?.destroy(); navInst = null; navToken++;
-    drawTabs();
-    if (mode === 'feed') {
-      hero.hidden = false;
-      body.replaceChildren(feedWrap);
-      mountHero();
-      return;
-    }
-    hero.hidden = true; unmountHero();
-    const per = PAGE[mode];
+    modal?.remove(); modal = null; modalKind = null;
+    document.body.classList.remove('modal-open');
+    document.removeEventListener('keydown', onKey);
+  }
+  function openModal(kind) {
+    closeModal(); mPage = 0; modalKind = kind;
+    document.body.classList.add('modal-open');
+    document.addEventListener('keydown', onKey);
+    drawModal();
+  }
+  function drawModal() {
+    navInst?.destroy(); navInst = null; navToken++;
+    const kind = modalKind;
+    const meta = DOCK.find((d) => d.id === kind);
+    const per = PAGE[kind];
     const pages = Math.max(1, Math.ceil(all.length / per));
-    page = Math.min(page, pages - 1);
-    const slice = mode === 'slot' ? all.slice(0, per) : all.slice(page * per, page * per + per);
-    const box = h('div', { class: 'nav-stage', 'data-kind': mode });
+    mPage = Math.min(mPage, pages - 1);
+    const slice = kind === 'slot' ? all.slice(0, per) : all.slice(mPage * per, mPage * per + per);
+    const box = h('div', { class: 'nav-stage', 'data-kind': kind });
     const panel = h('div', { class: 'nav-panel' });
     const pager = h('div', { class: 'pager' });
-    if (mode !== 'slot' && pages > 1) {
+    if (kind !== 'slot' && pages > 1) {
       pager.append(
-        h('button', { class: 'pg', type: 'button', disabled: page === 0, 'aria-label': '이전', onClick() { page--; drawMode(); } }, '◀'),
-        h('span', { class: 'pg-info' }, `${page + 1} / ${pages}`),
-        h('button', { class: 'pg', type: 'button', disabled: page >= pages - 1, 'aria-label': '다음', onClick() { page++; drawMode(); } }, '▶'));
+        h('button', { class: 'pg', type: 'button', disabled: mPage === 0, 'aria-label': '이전', onClick() { mPage--; drawModal(); } }, '◀'),
+        h('span', { class: 'pg-info' }, `${mPage + 1} / ${pages}`),
+        h('button', { class: 'pg', type: 'button', disabled: mPage >= pages - 1, 'aria-label': '다음', onClick() { mPage++; drawModal(); } }, '▶'));
     }
-    body.replaceChildren(box, panel, pager);
+    const card = h('div', { class: 'modal-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': meta.label },
+      h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, h('i', {}, meta.icon), meta.label),
+        h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeModal }, '✕')),
+      box, panel, pager);
+    if (!modal) {
+      modal = h('div', { class: 'modal', onPointerdown(e) { if (e.target === modal) closeModal(); } });
+      document.body.append(modal);
+    }
+    modal.replaceChildren(card);
     const my = navToken;
-    createNav(mode, { box, panel, posts: slice, go }).then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; });
+    createNav(kind, { box, panel, posts: slice, go: (p) => { closeModal(); go(p); } })
+      .then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; });
   }
 
   const onData = (list, isDemo) => {
@@ -213,14 +221,14 @@ export default async function home(ctx) {
     const s = list.map((p) => p.id).join(',');
     if (s !== sig) {
       sig = s;
-      if (mode !== 'feed') { clearTimeout(redraw); redraw = setTimeout(() => alive && drawMode(), 700); }
+      if (modalKind) { clearTimeout(redraw); redraw = setTimeout(() => alive && modalKind && drawModal(), 700); }
     }
   };
   const unsub = subscribePosts(
     (list) => onData(list.length ? list : DEMO_POSTS, !list.length),
     (e) => { console.error(e); toast('타임라인을 불러오지 못했어요. 규칙/인덱스 배포를 확인해 주세요.', 4200); onData(DEMO_POSTS, true); }
   );
-  drawMode();
+  mountHero();
 
   // ── 타임라인 평면 전체가 살아 있는 3D처럼 흔들리고 포인터를 따라 기웁니다 (모든 카드가 같은 방향) ──
   const reduce = prefersReducedMotion();
@@ -232,7 +240,6 @@ export default async function home(ctx) {
   const tilt = (now) => {
     if (!alive) return;
     raf = requestAnimationFrame(tilt);
-    if (mode !== 'feed') return;
     const t = reduce ? 0 : (now - t0) / 1000;
     mp.x += (mp.tx - mp.x) * 0.06; mp.y += (mp.ty - mp.y) * 0.06;
     plane.style.transform = `rotateX(${(Math.sin(t * 0.3) * 1.0 - mp.y * 2.2).toFixed(2)}deg) rotateY(${(Math.cos(t * 0.25) * 1.4 + mp.x * 3.2).toFixed(2)}deg)`;
@@ -244,7 +251,7 @@ export default async function home(ctx) {
     destroy() {
       alive = false; cancelAnimationFrame(raf); clearInterval(spinner); clearTimeout(redraw);
       removeEventListener('pointermove', onMove);
-      unsub(); offSession?.(); hero3d?.destroy(); navInst?.destroy();
+      unsub(); offSession?.(); hero3d?.destroy(); closeModal();
     },
   };
 }

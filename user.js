@@ -25,9 +25,12 @@ export default async function userView(ctx) {
   }).catch(() => list.replaceChildren(h('li', { class: 'empty' }, '글을 불러오지 못했어요.')));
 
   const face = (cls) => h('i', { class: cls }, [...user.displayName][0].toUpperCase());
+  const avatarEl = user.avatar
+    ? h('img', { class: 'ava big', src: user.avatar, alt: '' })
+    : h('span', { class: 'cube-wrap big', 'aria-hidden': 'true' }, h('span', { class: 'cube' }, face('f'), face('b'), face('r'), face('l'), face('t'), face('d')));
   const root = h('section', { class: 'profile', style: `--acc:${acc}` },
     h('div', { class: 'profile-head' },
-      h('span', { class: 'cube-wrap big', 'aria-hidden': 'true' }, h('span', { class: 'cube' }, face('f'), face('b'), face('r'), face('l'), face('t'), face('d'))),
+      avatarEl,
       h('div', {},
         h('h1', { class: 'page-h' }, user.displayName),
         h('p', { class: 'bio' }, user.bio || '아직 소개가 없어요.'),

@@ -20,13 +20,14 @@ export async function createHero(box) {
   const pg = new THREE.PointLight(GREEN, 40, 0, 2); pg.position.set(-4, -1, 3); scene.add(pg);
   const pp = new THREE.PointLight(PINK, 40, 0, 2); pp.position.set(4, 2, 3); scene.add(pp);
 
-  const gloss = (color, extra = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, ...extra });
+  // 로우폴리: 광택 없이 면이 살짝 보이는 매트한 재질
+  const gloss = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, flatShading: true, ...extra });
   const root = new THREE.Group();
   scene.add(root);
 
-  const core = new THREE.Mesh(new THREE.SphereGeometry(1.2, 64, 40), gloss(GREEN));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1.2, 16, 12), gloss(GREEN));
   root.add(core);
-  const band = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 24, 120), gloss(PINK));
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 40), gloss(PINK));
   band.rotation.x = Math.PI / 2;
   core.add(band);
 
@@ -35,7 +36,7 @@ export async function createHero(box) {
   const sats = [
     [new THREE.IcosahedronGeometry(0.34, 1), PINK, true],
     [new THREE.OctahedronGeometry(0.36, 0), GREEN, true],
-    [new THREE.SphereGeometry(0.28, 32, 20), PINK, false],
+    [new THREE.SphereGeometry(0.28, 12, 8), PINK, true],
   ];
   const orbits = tilts.map((tilt, i) => {
     const tiltG = new THREE.Group(); tiltG.rotation.x = tilt; root.add(tiltG);

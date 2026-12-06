@@ -61,15 +61,15 @@ export async function createAsciiBg(canvas) {
   const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(3, 4, 5); scene.add(key);
   const rim = new THREE.DirectionalLight(0xffffff, 0.8); rim.position.set(-4, -2, -3); scene.add(rim);
 
-  const mat = (c, flat) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.05, flatShading: !!flat });
+  const mat = (c, flat) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.05, flatShading: true });
   // 궤도(타원)를 따라 천천히 도는 오브젝트들 — 모두 같은 규칙의 궤도라 배치는 가지런합니다.
   const items = [
-    [new THREE.TorusKnotGeometry(0.9, 0.28, 160, 24, 2, 3), GREEN, 0, 5.2, 2.6, 0.10, 0.0, -2, 0.30],
+    [new THREE.TorusKnotGeometry(0.9, 0.28, 70, 8, 2, 3), GREEN, 0, 5.2, 2.6, 0.10, 0.0, -2, 0.30],
     [new THREE.IcosahedronGeometry(1.1, 1), PINK, 1, 5.8, 2.9, 0.08, 2.1, -3, 0.22],
-    [new THREE.TorusGeometry(1.1, 0.34, 20, 64), GREEN, 0, 4.6, 2.2, 0.12, 4.2, -1, 0.34],
+    [new THREE.TorusGeometry(1.1, 0.34, 10, 28), GREEN, 0, 4.6, 2.2, 0.12, 4.2, -1, 0.34],
     [new THREE.OctahedronGeometry(1.0, 0), PINK, 1, 6.2, 2.4, 0.09, 1.0, -4, 0.28],
-    [new THREE.SphereGeometry(0.85, 32, 20), GREEN, 0, 3.8, 1.9, 0.14, 3.1, 0, 0.16],
-    [new THREE.TorusGeometry(1.6, 0.16, 16, 80), PINK, 0, 5.0, 2.0, 0.07, 5.3, -2, 0.40],
+    [new THREE.SphereGeometry(0.85, 16, 10), GREEN, 0, 3.8, 1.9, 0.14, 3.1, 0, 0.16],
+    [new THREE.TorusGeometry(1.6, 0.16, 8, 40), PINK, 0, 5.0, 2.0, 0.07, 5.3, -2, 0.40],
   ].map(([g, c, flat, ax, ay, sp, ph, z, spin]) => {
     const m = new THREE.Mesh(g, mat(c, flat));
     holder.add(m);

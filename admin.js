@@ -152,11 +152,11 @@ export default async function adminView(ctx) {
   const root = h('section', { class: 'admin' },
     h('h1', { class: 'page-h' }, '관리자'),
     siteForm,
-    h('div', { class: 'card' },
+    h('div', { class: 'panel-card' },
       h('div', { class: 'row' }, h('h2', {}, '추천인 코드'), h('span', { class: 'grow' }),
         h('button', { class: 'btn', type: 'button', async onClick() { try { const c = await createInvite(); toast(`새 코드: ${c}`); loadInvites(); } catch (e) { toast('실패'); } } }, '＋ 새 코드')),
       invList),
-    h('div', { class: 'card' }, h('h2', {}, '회원'), userList),
-    h('div', { class: 'card' }, h('h2', {}, '모든 글'), postList));
+    h('div', { class: 'panel-card' }, h('h2', {}, '회원'), userList),
+    h('div', { class: 'panel-card' }, h('h2', {}, '모든 글'), postList));
   return { el: root };
 }
