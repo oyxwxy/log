@@ -48,7 +48,7 @@ service cloud.firestore {
     // ───────── posts ─────────
     function validPost(d) {
       return d.keys().hasOnly(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
-                               'ogTitle', 'ogDesc', 'ogImage', 'createdAt', 'updatedAt'])
+                               'ogTitle', 'ogDesc', 'ogImage', 'accent', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
                             'ogTitle', 'ogDesc', 'ogImage', 'createdAt', 'updatedAt'])
         && str(d.title, 1, 120)
@@ -58,7 +58,8 @@ service cloud.firestore {
         && str(d.authorName, 1, 24)
         && str(d.ogTitle, 0, 120)
         && str(d.ogDesc, 0, 300)
-        && str(d.ogImage, 0, 600);
+        && str(d.ogImage, 0, 600)
+        && (!('accent' in d) || (d.accent is string && d.accent.matches('^#[0-9a-fA-F]{6}$')));
     }
 
     match /posts/{postId} {

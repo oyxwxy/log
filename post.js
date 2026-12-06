@@ -46,7 +46,7 @@ export default async function postView(ctx) {
   }
   if (!post) return notFound(bg, '찾을 수 없는 글이에요.');
 
-  const skin = skinOf(post.skin);
+  const skin = { id: 'log', shape: 'ico', dark: false };
   bg.setShape(skin.shape);
   bg.setTheme(skin.dark ? 'dark' : 'light');
   document.body.classList.toggle('dark-skin', !!skin.dark);
@@ -133,6 +133,6 @@ function notFound(bg, msg) {
     el: h('div', { class: 'notfound' },
       h('h1', {}, '404'),
       h('p', { class: 'hand' }, msg),
-      h('a', { class: 'btn', href: '/', 'data-link': '' }, '다이얼로 돌아가기')),
+      h('a', { class: 'btn', href: '/', 'data-link': '' }, '타임라인으로')),
   };
 }

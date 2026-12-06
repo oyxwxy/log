@@ -122,8 +122,7 @@ function drawTop() {
   const user = session.profile;
   const here = appPath();
   top.replaceChildren(
-    h('a', { class: 'logo', href: '/', 'data-link': '', 'aria-label': 'LOOG 홈' },
-      'L', h('span', { class: 'o' }), h('span', { class: 'o' }), 'G'),
+    h('a', { class: 'logo', href: '/', 'data-link': '', 'aria-label': 'LOOG 홈' }, 'LOOG', h('i', { class: 'cur' }, '_')),
     h('nav', { class: 'top-nav' },
       user ? h('a', { href: '/write', 'data-link': '', class: here === '/write' ? 'on' : '' }, '쓰기') : null,
       user && isAdmin() ? h('a', { href: '/admin', 'data-link': '', class: here === '/admin' ? 'on' : '' }, '관리') : null,

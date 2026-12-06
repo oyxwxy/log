@@ -4,15 +4,15 @@
 
 ## 파일 (폴더 없이 전부 같은 곳에)
 ```
-index.html  style.css  nav.css  skins.css
-main.js(라우터)  util.js  config.js(imgbb 키)  firebase.js  store.js
-ascii-bg.js(ASCII 3D 배경)  skins.js
-home.js  nav-dial.js  nav-map.js  nav-slot.js  nav-board.js
-post.js  comments.js  editor.js  auth.js  me.js  admin.js
+index.html  style.css
+main.js(라우터·상단바)  util.js  config.js(imgbb 키)  firebase.js  store.js
+ascii-bg.js(ASCII 3D 월드 배경)  hero3d.js(홈 상단 실제 3D 오브젝트)
+home.js(공용 타임라인)  post.js  comments.js  editor.js  auth.js  me.js  admin.js  skins.js
 firestore.rules  firestore.indexes.json
 ```
-- 주소는 이전 사이트처럼 `#/p/abc` **해시 방식**이라 어디에 올려도(GitHub Pages, 하위 폴더, iframe) 새로고침/직접 접속이 돼요.
-- 모든 파일은 서로를 `./파일.js` 로 불러서, 같은 폴더에만 있으면 됩니다.
+- 공용 타임라인: 공개 글을 모두 한 피드에 실시간(onSnapshot)으로 보여줘요.
+- 글마다 포인트 색(`accent`, 기본 초록 `#1fd17f` / 핑크 `#ff4f9a`)을 고를 수 있어요. **firestore.rules 를 다시 게시**해야 저장돼요.
+- 폰트는 눈누(둥근모꼴 · 게마켓산스 · 프리텐다드) CDN을 style.css 상단 @font-face 로 불러와요.
 
 ## 처음 세팅
 1. Firebase 콘솔 → Authentication → **이메일/비밀번호** 켜기, **Firestore Database** 만들기

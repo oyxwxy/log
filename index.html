@@ -6,39 +6,36 @@
 <!-- 메인 링크 미리보기(OG). 관리자 화면 → '사이트 · 메인 OG'에서 만든 태그로 이 블록을 통째로 바꾸면 돼요. -->
 <!--OG-->
 <title>LOOG</title>
-<meta name="description" content="흩어진 로그를 접고, 돌리고, 펼쳐서 보관하는 곳.">
+<meta name="description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LOOG">
 <meta property="og:title" content="LOOG">
-<meta property="og:description" content="흩어진 로그를 접고, 돌리고, 펼쳐서 보관하는 곳.">
+<meta property="og:description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta property="og:image" content="">
 <meta property="og:url" content="">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="LOOG">
-<meta name="twitter:description" content="흩어진 로그를 접고, 돌리고, 펼쳐서 보관하는 곳.">
+<meta name="twitter:description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta name="twitter:image" content="">
 <!--/OG-->
 
-<meta name="theme-color" content="#e9e5da">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%233fb3cc'/%3E%3Cpath d='M16 16m-1 0a1 1 0 1 1 2 0 4 4 0 1 1-7 0 8 8 0 1 1 14 0' fill='none' stroke='%230e4a45' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231fd17f'/%3E%3Cpath d='M16 16m-1 0a1 1 0 1 1 2 0 4 4 0 1 1-7 0 8 8 0 1 1 14 0' fill='none' stroke='%23ff4f9a' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;700&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="style.css">
 
 </head>
 <body>
-  <div class="wash" aria-hidden="true"><i></i><i></i><i></i></div>
   <canvas id="ascii-bg" aria-hidden="true"></canvas>
-  <div class="grain" aria-hidden="true"></div>
 
   <header id="topbar" class="topbar"></header>
   <main id="app" tabindex="-1"></main>
   <footer id="foot" class="foot"></footer>
   <div id="toasts" aria-live="polite"></div>
 
-  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#e9e5da;font:15px/1.7 system-ui,sans-serif;color:#14201f;text-align:center;padding:2rem">
+  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#ffffff;font:15px/1.7 system-ui,sans-serif;color:#111513;text-align:center;padding:2rem">
     <div><b style="font-size:1.6rem;letter-spacing:.1em">LOOG</b><p id="boot-msg">불러오는 중…</p></div>
   </div>
   <noscript><p style="padding:2rem;font-family:sans-serif">LOOG는 JavaScript가 필요합니다.</p></noscript>

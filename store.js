@@ -150,54 +150,14 @@ const DEMO_BODY_ASCII = [
 ].join('\n');
 
 export const DEMO_POSTS = [
-  {
-    id: 'demo-1',
-    title: "It's never too late",
-    skin: 'sticky',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: '# 메모 한 장\n\n되고 싶었던 사람이 되는 데 **늦은 때** 같은 건 없어요.\n오늘 적어둔 한 줄이 내일의 로그가 됩니다.\n\n- 쓰고\n- 접고\n- 나중에 펼쳐 보기',
-  },
-  {
-    id: 'demo-2',
-    title: '접어 둔 마음',
-    skin: 'paper',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: '종이학처럼 접어서 서랍에 넣어 둔 글.\n\n> 그때 알았다면 좋았을 것들, 지금은 알고 있는 것들.\n\n펼쳐 보면 생각보다 작고, 생각보다 오래 남아 있어요.',
-  },
-  {
-    id: 'demo-3',
-    title: '다이얼을 돌려 로그를 열다',
-    skin: 'dial',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: '숫자 구멍에 손가락을 넣고 끝까지 돌리면 다이얼이 스르르 돌아오면서 글이 열려요.\n\n## 규칙\n- 1번이 가장 최신 글\n- 0번이 열 번째 글\n- 구멍을 그냥 눌러도 알아서 돌아가요',
-  },
-  {
-    id: 'demo-4',
-    title: '오늘의 지도',
-    skin: 'map',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: '## 오늘 들른 곳\n밖에서 시간을 보냈고, 물을 충분히 마셨고, 책 한 권을 끝냈어요.\n\n## 다음 목적지\n충분히 쉬고, 몸을 움직이고, 나만을 위한 일을 하나 하기.\n\n별(★)을 누르면 아무 로그나 열려요.',
-  },
-  {
-    id: 'demo-5',
-    title: '슬롯머신 로그',
-    skin: 'slot',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: '레버를 당기면 세 개의 릴이 돌아가고, 멈춘 자리의 글을 열 수 있어요.\n\n오늘은 **everything** 이 나올지, **nothing** 이 나올지.',
-  },
-  {
-    id: 'demo-6',
-    title: 'terminal://ascii',
-    skin: 'terminal',
-    visibility: 'public',
-    authorName: 'LOOG',
-    body: `글 안에 ASCII 그림을 넣을 수 있어요. 에디터의 "이미지 → ASCII" 버튼이 사진을 문자로 바꿔 줍니다.\n\n${DEMO_BODY_ASCII}\n\n\`\`\`ascii 블록은 고정폭 글꼴로 그대로 보여요.`,
-  },
+  { id: 'demo-1', title: '첫 신호', authorName: 'LOOG', accent: '#1fd17f',
+    body: '여기는 LOOG.\n로그인한 사람은 누구나 한 줄 남길 수 있는 가상의 타임라인이에요.\n\n지금 이 순간에도 오브젝트들은 천천히 돌고 있어요.' },
+  { id: 'demo-2', title: 'ascii', authorName: 'void', accent: '#ff4f9a',
+    body: '사진을 ASCII로 바꿔서 올릴 수 있어요.\n\n' + (DEMO_BODY_ASCII.trim().startsWith('```') ? DEMO_BODY_ASCII : '```ascii\n' + DEMO_BODY_ASCII + '\n```') },
+  { id: 'demo-3', title: '색', authorName: 'naru', accent: '#1fd17f',
+    body: '글마다 포인트 색을 고를 수 있어요. 기본은 초록, 핑크.' },
+  { id: 'demo-4', title: '조용한 밤', authorName: 'hana', accent: '#ff4f9a',
+    body: '아무도 없는 줄 알았는데 타임라인이 계속 움직이고 있네요.' },
 ].map((p, i) => ({ ...p, demo: true, ogTitle: '', ogDesc: '', ogImage: '', createdAt: new Date(Date.now() - i * 864e5) }));
 
 // ───────────── posts ─────────────
@@ -224,6 +184,17 @@ export function listPosts(max = 120) {
     () => query(col, where('visibility', '==', 'public'), limit(max))
   );
 }
+export function subscribePosts(cb, onError, max = 120) {
+  const col = collection(db, 'posts');
+  const make = (ordered) => ordered
+    ? query(col, where('visibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(max))
+    : query(col, where('visibility', '==', 'public'), limit(max));
+  let unsub = onSnapshot(make(true), (s) => cb(s.docs.map(withId)), (e) => {
+    if (e?.code === 'failed-precondition') unsub = onSnapshot(make(false), (s) => cb(s.docs.map(withId).sort(byDateDesc)), onError);
+    else onError?.(e);
+  });
+  return () => unsub();
+}
 export function listMyPosts(uid) {
   const col = collection(db, 'posts');
   return queryWithFallback(
@@ -249,6 +220,7 @@ const cleanPost = (d) => ({
   ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
   ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
   ogImage: String(d.ogImage || '').trim().slice(0, 600),
+  ...(/^#[0-9a-fA-F]{6}$/.test(d.accent || '') ? { accent: d.accent } : {}),
 });
 
 export async function createPost(data) {
@@ -264,7 +236,7 @@ export async function createPost(data) {
 }
 export async function updatePost(id, original, data) {
   await setDoc(doc(db, 'posts', id), {
-    ...cleanPost(data),
+    ...cleanPost({ ...data, accent: data.accent ?? original.accent }),
     authorUid: original.authorUid,
     authorName: original.authorName,
     createdAt: original.createdAt,
