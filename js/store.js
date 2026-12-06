@@ -1,0 +1,328 @@
+// Firebase 데이터/인증 계층 — 화면(views)은 이 파일의 함수만 부르면 됩니다.
+import { auth, db, storage } from './firebase.js';
+import {
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut as fbSignOut,
+  updateProfile,
+  deleteUser,
+  sendPasswordResetEmail,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  deleteDoc,
+  updateDoc,
+  addDoc,
+  collection,
+  query,
+  where,
+  orderBy,
+  limit,
+  onSnapshot,
+  serverTimestamp,
+  writeBatch,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {
+  ref as sRef,
+  uploadBytes,
+  getDownloadURL,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+import { genId, genCode, resizeImage } from './util.js';
+
+// ───────────── session ─────────────
+export const session = { user: null, profile: null, ready: false };
+const listeners = new Set();
+export const onSession = (fn) => (listeners.add(fn), () => listeners.delete(fn));
+const emit = () => listeners.forEach((f) => f(session));
+
+export const isMember = () => !!session.profile;
+export const isAdmin = () => session.profile?.role === 'admin';
+
+async function loadProfile(u) {
+  if (!u) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', u.uid));
+    return snap.exists() ? { uid: u.uid, ...snap.data() } : null;
+  } catch (e) {
+    console.warn('profile load failed', e);
+    return null;
+  }
+}
+export async function refreshProfile() {
+  session.profile = await loadProfile(session.user);
+  emit();
+}
+
+export const sessionReady = new Promise((resolve) => {
+  onAuthStateChanged(auth, async (u) => {
+    session.user = u;
+    session.profile = await loadProfile(u);
+    session.ready = true;
+    emit();
+    resolve();
+  });
+});
+
+// ───────────── auth ─────────────
+export async function signUp({ email, password, name, code }) {
+  const invCode = String(code || '').trim().toUpperCase();
+  const inv = await getDoc(doc(db, 'invites', invCode)).catch(() => null);
+  if (!inv || !inv.exists()) throw { code: 'app/bad-invite' };
+
+  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  try {
+    await updateProfile(cred.user, { displayName: name });
+    const myCode = genCode();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', cred.user.uid), {
+      displayName: name,
+      role: 'member',
+      invitedByCode: invCode,
+      inviteCode: myCode,
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'invites', myCode), {
+      ownerUid: cred.user.uid,
+      ownerName: name,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (e) {
+    await deleteUser(cred.user).catch(() => {});
+    throw e;
+  }
+  await refreshProfile();
+}
+export const signIn = (email, password) => signInWithEmailAndPassword(auth, email, password);
+export const signOut = () => fbSignOut(auth);
+export const resetPassword = (email) => sendPasswordResetEmail(auth, email);
+
+export function authMessage(e) {
+  const map = {
+    'app/bad-invite': '추천인 코드가 올바르지 않아요.',
+    'auth/invalid-email': '이메일 형식을 확인해 주세요.',
+    'auth/email-already-in-use': '이미 가입된 이메일이에요.',
+    'auth/weak-password': '비밀번호는 6자 이상이어야 해요.',
+    'auth/invalid-credential': '이메일 또는 비밀번호가 맞지 않아요.',
+    'auth/wrong-password': '이메일 또는 비밀번호가 맞지 않아요.',
+    'auth/user-not-found': '이메일 또는 비밀번호가 맞지 않아요.',
+    'auth/too-many-requests': '시도가 너무 많아요. 잠시 후 다시 해주세요.',
+    'auth/network-request-failed': '네트워크 연결을 확인해 주세요.',
+    'permission-denied': '권한이 없어요. (추천인 코드나 규칙 배포를 확인해 주세요)',
+  };
+  return map[e?.code] || e?.message || '알 수 없는 오류가 발생했어요.';
+}
+
+// ───────────── site config ─────────────
+export const SITE_DEFAULT = {
+  siteTitle: 'LOOG',
+  tagline: '다이얼을 돌려, 로그를 펼쳐요',
+  ogTitle: 'LOOG',
+  ogDesc: '흩어진 로그를 접고, 돌리고, 펼쳐서 보관하는 곳.',
+  ogImage: '',
+};
+let siteCache = null;
+export async function getSite(force = false) {
+  if (siteCache && !force) return siteCache;
+  try {
+    const snap = await getDoc(doc(db, 'config', 'site'));
+    siteCache = { ...SITE_DEFAULT, ...(snap.exists() ? snap.data() : {}) };
+  } catch (e) {
+    siteCache = { ...SITE_DEFAULT };
+  }
+  return siteCache;
+}
+export async function saveSite(data) {
+  await setDoc(doc(db, 'config', 'site'), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  siteCache = null;
+}
+
+// ───────────── demo posts (글이 하나도 없을 때 보여줄 샘플) ─────────────
+const DEMO_BODY_ASCII = [
+  '```ascii',
+  '   .-""""-.        ',
+  '  / .--.   \\       ',
+  ' | (    )   |      ',
+  ' |  `--`  _ |      ',
+  '  \\      (_)/      ',
+  "   `-.____.-'      ",
+  '```',
+].join('\n');
+
+export const DEMO_POSTS = [
+  {
+    id: 'demo-1',
+    title: "It's never too late",
+    skin: 'sticky',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: '# 메모 한 장\n\n되고 싶었던 사람이 되는 데 **늦은 때** 같은 건 없어요.\n오늘 적어둔 한 줄이 내일의 로그가 됩니다.\n\n- 쓰고\n- 접고\n- 나중에 펼쳐 보기',
+  },
+  {
+    id: 'demo-2',
+    title: '접어 둔 마음',
+    skin: 'paper',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: '종이학처럼 접어서 서랍에 넣어 둔 글.\n\n> 그때 알았다면 좋았을 것들, 지금은 알고 있는 것들.\n\n펼쳐 보면 생각보다 작고, 생각보다 오래 남아 있어요.',
+  },
+  {
+    id: 'demo-3',
+    title: '다이얼을 돌려 로그를 열다',
+    skin: 'dial',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: '숫자 구멍에 손가락을 넣고 끝까지 돌리면 다이얼이 스르르 돌아오면서 글이 열려요.\n\n## 규칙\n- 1번이 가장 최신 글\n- 0번이 열 번째 글\n- 구멍을 그냥 눌러도 알아서 돌아가요',
+  },
+  {
+    id: 'demo-4',
+    title: '오늘의 지도',
+    skin: 'map',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: '## 오늘 들른 곳\n밖에서 시간을 보냈고, 물을 충분히 마셨고, 책 한 권을 끝냈어요.\n\n## 다음 목적지\n충분히 쉬고, 몸을 움직이고, 나만을 위한 일을 하나 하기.\n\n별(★)을 누르면 아무 로그나 열려요.',
+  },
+  {
+    id: 'demo-5',
+    title: '슬롯머신 로그',
+    skin: 'slot',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: '레버를 당기면 세 개의 릴이 돌아가고, 멈춘 자리의 글을 열 수 있어요.\n\n오늘은 **everything** 이 나올지, **nothing** 이 나올지.',
+  },
+  {
+    id: 'demo-6',
+    title: 'terminal://ascii',
+    skin: 'terminal',
+    visibility: 'public',
+    authorName: 'LOOG',
+    body: `글 안에 ASCII 그림을 넣을 수 있어요. 에디터의 "이미지 → ASCII" 버튼이 사진을 문자로 바꿔 줍니다.\n\n${DEMO_BODY_ASCII}\n\n\`\`\`ascii 블록은 고정폭 글꼴로 그대로 보여요.`,
+  },
+].map((p, i) => ({ ...p, demo: true, ogTitle: '', ogDesc: '', ogImage: '', createdAt: new Date(Date.now() - i * 864e5) }));
+
+// ───────────── posts ─────────────
+const withId = (d) => ({ id: d.id, ...d.data() });
+const byDateDesc = (a, b) => (b.createdAt?.toMillis?.() ?? Date.now()) - (a.createdAt?.toMillis?.() ?? Date.now());
+
+async function queryWithFallback(build, fallbackBuild) {
+  try {
+    return (await getDocs(build())).docs.map(withId);
+  } catch (e) {
+    if (e?.code === 'failed-precondition') {
+      // 복합 인덱스가 아직 없을 때: 정렬 없이 가져와 클라이언트에서 정렬
+      console.warn('Firestore 인덱스가 없어 클라이언트 정렬로 대체합니다. `firebase deploy --only firestore` 를 실행하세요.');
+      return (await getDocs(fallbackBuild())).docs.map(withId).sort(byDateDesc);
+    }
+    throw e;
+  }
+}
+
+export function listPosts(max = 120) {
+  const col = collection(db, 'posts');
+  return queryWithFallback(
+    () => query(col, where('visibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(max)),
+    () => query(col, where('visibility', '==', 'public'), limit(max))
+  );
+}
+export function listMyPosts(uid) {
+  const col = collection(db, 'posts');
+  return queryWithFallback(
+    () => query(col, where('authorUid', '==', uid), orderBy('createdAt', 'desc'), limit(200)),
+    () => query(col, where('authorUid', '==', uid), limit(200))
+  );
+}
+export async function listAllPosts() {
+  const snap = await getDocs(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(300)));
+  return snap.docs.map(withId);
+}
+export async function getPost(id) {
+  if (id.startsWith('demo-')) return DEMO_POSTS.find((p) => p.id === id) || null;
+  const snap = await getDoc(doc(db, 'posts', id));
+  return snap.exists() ? withId(snap) : null;
+}
+
+const cleanPost = (d) => ({
+  title: String(d.title || '').trim().slice(0, 120),
+  body: String(d.body || '').slice(0, 60000),
+  skin: d.skin,
+  visibility: d.visibility,
+  ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
+  ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
+  ogImage: String(d.ogImage || '').trim().slice(0, 600),
+});
+
+export async function createPost(data) {
+  const id = genId(8);
+  await setDoc(doc(db, 'posts', id), {
+    ...cleanPost(data),
+    authorUid: session.user.uid,
+    authorName: session.profile?.displayName || session.user.displayName || 'anonymous',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return id;
+}
+export async function updatePost(id, original, data) {
+  await setDoc(doc(db, 'posts', id), {
+    ...cleanPost(data),
+    authorUid: original.authorUid,
+    authorName: original.authorName,
+    createdAt: original.createdAt,
+    updatedAt: serverTimestamp(),
+  });
+}
+export const deletePost = (id) => deleteDoc(doc(db, 'posts', id));
+
+// ───────────── comments / reactions ─────────────
+export function subscribeComments(postId, cb, onError) {
+  const q = query(collection(db, 'posts', postId, 'comments'), orderBy('createdAt', 'asc'), limit(300));
+  return onSnapshot(q, (snap) => cb(snap.docs.map(withId)), onError);
+}
+export async function addComment(postId, { name, body, kind = 'text' }) {
+  const data = {
+    name: String(name).trim().slice(0, 24),
+    body: String(body).trim().slice(0, 600),
+    kind,
+    createdAt: serverTimestamp(),
+  };
+  if (session.user) data.uid = session.user.uid;
+  await addDoc(collection(db, 'posts', postId, 'comments'), data);
+}
+export const deleteComment = (postId, cid) => deleteDoc(doc(db, 'posts', postId, 'comments', cid));
+
+// ───────────── images ─────────────
+export async function uploadImage(file) {
+  if (!session.user) throw new Error('로그인이 필요해요.');
+  const blob = await resizeImage(file, 1600);
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('+xml', '');
+  const path = `images/${session.user.uid}/${Date.now()}-${genId(5)}.${ext}`;
+  const r = sRef(storage, path);
+  await uploadBytes(r, blob, { contentType: blob.type });
+  return getDownloadURL(r);
+}
+
+// ───────────── admin ─────────────
+export async function listInvites() {
+  const snap = await getDocs(query(collection(db, 'invites'), orderBy('createdAt', 'desc'), limit(300)));
+  return snap.docs.map(withId);
+}
+export async function createInvite() {
+  const code = genCode();
+  await setDoc(doc(db, 'invites', code), {
+    ownerUid: session.user.uid,
+    ownerName: session.profile?.displayName || 'admin',
+    createdAt: serverTimestamp(),
+  });
+  return code;
+}
+export const deleteInvite = (code) => deleteDoc(doc(db, 'invites', code));
+export async function listUsers() {
+  const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(300)));
+  return snap.docs.map(withId);
+}
+export const setUserRole = (uid, role) => updateDoc(doc(db, 'users', uid), { role });
+export const renameUser = (uid, displayName) => updateDoc(doc(db, 'users', uid), { displayName });

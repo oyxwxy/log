@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LOOG</title>
+<!-- GitHub Pages 등 정적 호스팅용 SPA 폴백: 요청 경로를 저장하고 루트로 보냅니다. (OG 태그는 Firebase Hosting + Functions에서만 글별로 바뀝니다) -->
+<script>
+  try { sessionStorage.setItem('loog.redirect', location.pathname + location.search + location.hash); } catch (e) {}
+  location.replace('/');
+</script>
+</head>
+<body></body>
+</html>
