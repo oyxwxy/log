@@ -1,4 +1,4 @@
-// 글쓰기 / 수정 — 디자인(스킨) 선택, ASCII 이미지 변환, 이미지 업로드, 글별 OG 설정
+// 글쓰기 / 수정 — 디자인(스킨) 선택, ASCII 이미지 변환, 이미지 업로드
 import { h, mdLite, toast, imageToAscii, debounce, clip, appPath } from './util.js';
 import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin, getSite } from './store.js';
 import { SKINS, VISIBILITY, skinOf } from './skins.js';
@@ -149,47 +149,10 @@ export default async function editor(ctx) {
     prevBox.className = `post skin-${state.skin} open preview-box`;
     prevTitle.textContent = titleIn.value || '제목';
     prevBody.innerHTML = mdLite(bodyIn.value);
-    drawOg();
   }
   const dp = debounce(drawPreview, 120);
   titleIn.addEventListener('input', dp);
   bodyIn.addEventListener('input', dp);
-
-  // OG 패널
-  const ogTitleIn = h('input', { maxlength: 120, placeholder: '비워두면 글 제목', value: state.ogTitle });
-  const ogDescIn = h('textarea', { rows: 2, maxlength: 300, placeholder: '비워두면 본문 앞부분이 자동으로 쓰여요' });
-  ogDescIn.value = state.ogDesc;
-  const ogImgIn = h('input', { type: 'url', maxlength: 600, placeholder: 'https://… (비워두면 메인 이미지)', value: state.ogImage });
-  const ogFile = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  const ogCard = h('div', { class: 'og-card' });
-  function drawOg() {
-    const title = ogTitleIn.value.trim() || titleIn.value.trim() || '제목';
-    const desc = ogDescIn.value.trim() || clip(bodyIn.value.replace(/[#>*`\-\[\]()!]/g, ' ').replace(/\s+/g, ' ').trim(), 110) || site.ogDesc;
-    const img = ogImgIn.value.trim() || site.ogImage;
-    ogCard.replaceChildren(
-      img ? h('div', { class: 'og-img', style: { backgroundImage: `url("${img.replace(/"/g, '%22')}")` } }) : h('div', { class: 'og-img none' }, '이미지 없음'),
-      h('div', { class: 'og-txt' }, h('small', {}, location.host || 'loog'), h('b', {}, clip(title, 60)), h('span', {}, clip(desc, 110))));
-  }
-  [ogTitleIn, ogDescIn, ogImgIn].forEach((el) => el.addEventListener('input', debounce(drawOg, 120)));
-  ogFile.addEventListener('change', async () => {
-    const f = ogFile.files[0];
-    ogFile.value = '';
-    if (!f) return;
-    try {
-      toast('업로드 중…');
-      ogImgIn.value = await uploadImage(f);
-      drawOg();
-    } catch (e) {
-      toast('업로드 실패');
-    }
-  });
-  const ogPanel = h('details', { class: 'og-panel' },
-    h('summary', {}, '링크 미리보기(OG) 설정'),
-    h('p', { class: 'hint' }, '카톡·트위터·디스코드 등에 이 글의 링크를 붙였을 때 보이는 카드예요. 저장 후 몇 분 뒤 반영될 수 있어요.'),
-    h('label', {}, '제목', ogTitleIn),
-    h('label', {}, '설명', ogDescIn),
-    h('label', {}, '이미지 주소', h('div', { class: 'row' }, ogImgIn, h('button', { class: 'btn ghost', type: 'button', onClick() { ogFile.click(); } }, '업로드'), ogFile)),
-    ogCard);
 
   // 저장
   const saveBtn = h('button', { class: 'btn big', type: 'submit' }, original ? '저장하기' : '로그 올리기');
@@ -202,12 +165,8 @@ export default async function editor(ctx) {
         body: bodyIn.value,
         skin: state.skin,
         visibility: state.visibility,
-        ogTitle: ogTitleIn.value,
-        ogDesc: ogDescIn.value,
-        ogImage: ogImgIn.value,
       };
       if (!data.title.trim()) return toast('제목을 적어 주세요.');
-      if (data.ogImage && !/^https?:\/\//.test(data.ogImage)) return toast('OG 이미지는 http(s):// 주소여야 해요.');
       saveBtn.disabled = true;
       try {
         if (original) {
@@ -230,7 +189,6 @@ export default async function editor(ctx) {
     h('div', { class: 'fld' }, h('span', {}, '디자인'), skinGrid),
     h('label', { class: 'fld' }, h('span', {}, '공개 범위'), visSel),
     h('div', { class: 'fld' }, h('span', {}, '본문'), toolbar, asciiPanel, bodyIn),
-    ogPanel,
     h('div', { class: 'row end' }, h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'), saveBtn));
 
   const root = h('section', { class: 'editor' },

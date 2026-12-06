@@ -5,8 +5,6 @@
   "type": "module",
   "description": "LOOG — 로그 백업 & 공유 사이트 (Firebase + three.js ASCII shader)",
   "scripts": {
-    "serve": "npx serve .",
-    "deploy": "firebase deploy",
-    "deploy:rules": "firebase deploy --only firestore"
+    "serve": "npx serve ."
   }
 }

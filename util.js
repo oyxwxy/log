@@ -1,5 +1,3 @@
-import { SHARE_BASE } from './config.js';
-
 // ───────────── 주소(해시 라우팅) ─────────────
 // 이전 사이트(Drawer)처럼 '#/경로' 방식이라 어떤 호스팅(GitHub Pages, 폴더 안, iframe 등)에서도 새로고침/직접 접속이 됩니다.
 export const appHref = (p) => '#' + p;
@@ -11,12 +9,8 @@ export const appFull = () => {
 export const appPath = () => appFull().split('?')[0];
 /** 앱 경로 → 이 사이트의 절대 URL (초대 링크 등) */
 export const appUrl = (p) => location.href.split('#')[0] + '#' + p;
-/** 글 공유 링크: Firebase Hosting이면 OG 미리보기가 붙는 /p/<id>, 아니면 해시 링크 */
-export const postShareUrl = (id) => {
-  if (SHARE_BASE) return SHARE_BASE.replace(/\/$/, '') + '/p/' + id;
-  if (/(\.web\.app|\.firebaseapp\.com)$/.test(location.hostname)) return location.origin + '/p/' + id;
-  return appUrl('/p/' + id);
-};
+/** 글 공유 링크 */
+export const postShareUrl = (id) => appUrl('/p/' + id);
 
 /** localStorage가 막힌 환경에서도 에러 없이 동작 */
 export const storage = {

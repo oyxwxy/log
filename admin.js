@@ -1,4 +1,4 @@
-// 관리자: 메인 OG/사이트 설정, 추천인 코드, 회원, 글 관리
+// 관리자: 사이트 문구 + 메인 OG 태그 만들기, 추천인 코드, 회원, 글 관리
 import { h, toast, copyText, formatDate, clip, appUrl } from './util.js';
 import {
   session, isAdmin, getSite, saveSite, SITE_DEFAULT, uploadImage,
@@ -34,13 +34,34 @@ export default async function adminView(ctx) {
       img ? h('div', { class: 'og-img', style: { backgroundImage: `url("${img.replace(/"/g, '%22')}")` } }) : h('div', { class: 'og-img none' }, '이미지 없음'),
       h('div', { class: 'og-txt' }, h('small', {}, location.host), h('b', {}, clip(f.ogTitle.value || f.siteTitle.value, 60)), h('span', {}, clip(f.ogDesc.value, 110))));
   };
-  Object.values(f).forEach((el) => el.addEventListener('input', drawCard));
+  const snippet = h('textarea', { rows: 9, readonly: true, class: 'snippet', 'aria-label': '복사할 OG 태그' });
+  const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  function drawSnippet() {
+    const t = esc(f.ogTitle.value || f.siteTitle.value);
+    const d = esc(f.ogDesc.value);
+    const i = esc(f.ogImage.value.trim());
+    snippet.value = `<!--OG-->
+<title>${t}</title>
+<meta name="description" content="${d}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(f.siteTitle.value)}">
+<meta property="og:title" content="${t}">
+<meta property="og:description" content="${d}">
+<meta property="og:image" content="${i}">
+<meta name="twitter:card" content="${i ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:title" content="${t}">
+<meta name="twitter:description" content="${d}">
+<meta name="twitter:image" content="${i}">
+<!--/OG-->`;
+  }
+  Object.values(f).forEach((el) => el.addEventListener('input', () => { drawCard(); drawSnippet(); }));
   drawCard();
+  drawSnippet();
   fileIn.addEventListener('change', async () => {
     const file = fileIn.files[0];
     fileIn.value = '';
     if (!file) return;
-    try { toast('업로드 중…'); f.ogImage.value = await uploadImage(file); drawCard(); } catch (e) { toast('업로드 실패'); }
+    try { toast('업로드 중…'); f.ogImage.value = await uploadImage(file); drawCard(); drawSnippet(); } catch (e) { toast('업로드 실패'); }
   });
 
   const siteForm = h('form', {
@@ -55,20 +76,25 @@ export default async function adminView(ctx) {
           ogDesc: f.ogDesc.value.trim(),
           ogImage: f.ogImage.value.trim(),
         });
-        toast('저장했어요 (OG 캐시는 최대 5분 걸릴 수 있어요)');
+        toast('저장했어요 (OG는 아래 태그를 index.html에 붙여 넣어야 반영돼요)', 3600);
       } catch (err) {
         console.error(err);
         toast('저장 실패');
       }
     },
   },
-    h('h2', {}, '메인 OG · 사이트'),
+    h('h2', {}, '사이트 · 메인 OG'),
     h('label', { class: 'fld' }, h('span', {}, '사이트 이름'), f.siteTitle),
     h('label', { class: 'fld' }, h('span', {}, '메인 한 줄 문구(다이얼 가운데)'), f.tagline),
     h('label', { class: 'fld' }, h('span', {}, 'OG 제목'), f.ogTitle),
     h('label', { class: 'fld' }, h('span', {}, 'OG 설명'), f.ogDesc),
     h('label', { class: 'fld' }, h('span', {}, 'OG 이미지'), h('div', { class: 'row' }, f.ogImage, h('button', { class: 'btn ghost', type: 'button', onClick() { fileIn.click(); } }, '업로드'), fileIn)),
     card,
+    h('div', { class: 'fld' },
+      h('span', {}, 'index.html 에 붙여 넣을 OG 태그'),
+      snippet,
+      h('p', { class: 'hint' }, '카톡·트위터 같은 미리보기는 index.html 안의 태그를 읽어요. 위 내용을 복사해서 index.html 의 <!--OG--> ~ <!--/OG--> 부분을 통째로 바꿔 주세요. 저장 버튼은 사이트 이름·한 줄 문구에만 적용돼요.'),
+      h('button', { class: 'btn ghost', type: 'button', async onClick() { toast((await copyText(snippet.value)) ? '태그를 복사했어요' : '복사 실패'); } }, '태그 복사')),
     h('div', { class: 'row end' }, h('button', { class: 'btn big', type: 'submit' }, '저장')));
 
   // ── 초대 코드 ──

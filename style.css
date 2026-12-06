@@ -335,3 +335,5 @@ code { font-family: var(--f-mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+.snippet { font: 0.76rem/1.5 var(--f-mono); white-space: pre; overflow: auto; background: #fff; }

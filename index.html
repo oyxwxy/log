@@ -3,15 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- Firebase 공유 링크(/p/<id>)로 들어온 사람은 해시 주소(/#/p/<id>)로 보냅니다. (크롤러는 아래 OG 메타만 읽어요) -->
-<script>
-  (function () {
-    var m = location.pathname.match(/\/p\/([\w-]+)\/?$/);
-    if (m) location.replace(location.pathname.slice(0, m.index + 1) + '#/p/' + m[1]);
-  })();
-</script>
-
-<!-- 이 블록은 Cloud Function(functions/index.js)이 글/메인 OG 값으로 교체합니다. 마커 주석을 지우지 마세요. -->
+<!-- 메인 링크 미리보기(OG). 관리자 화면 → '사이트 · 메인 OG'에서 만든 태그로 이 블록을 통째로 바꾸면 돼요. -->
 <!--OG-->
 <title>LOOG</title>
 <meta name="description" content="흩어진 로그를 접고, 돌리고, 펼쳐서 보관하는 곳.">

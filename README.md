@@ -5,12 +5,11 @@
 ## 파일 (폴더 없이 전부 같은 곳에)
 ```
 index.html  style.css  nav.css  skins.css
-main.js(라우터)  util.js  config.js(imgbb 키·공유 주소)  firebase.js  store.js
+main.js(라우터)  util.js  config.js(imgbb 키)  firebase.js  store.js
 ascii-bg.js(ASCII 3D 배경)  skins.js
 home.js  nav-dial.js  nav-map.js  nav-slot.js  nav-board.js
 post.js  comments.js  editor.js  auth.js  me.js  admin.js
-firestore.rules  firestore.indexes.json  firebase.json
-functions/  ← 글별 OG용(선택). GitHub에 올릴 땐 이 폴더 하나만 따로 있어요.
+firestore.rules  firestore.indexes.json
 ```
 - 주소는 이전 사이트처럼 `#/p/abc` **해시 방식**이라 어디에 올려도(GitHub Pages, 하위 폴더, iframe) 새로고침/직접 접속이 돼요.
 - 모든 파일은 서로를 `./파일.js` 로 불러서, 같은 폴더에만 있으면 됩니다.
@@ -31,15 +30,13 @@ functions/  ← 글별 OG용(선택). GitHub에 올릴 땐 이 폴더 하나만 
 ## 이미지
 imgbb API를 써요. 키는 `config.js` 한 곳. (정적 사이트라 키는 브라우저에 노출돼요. 남용되면 재발급 후 이 값만 교체)
 
-## 링크 미리보기(OG)
-- **GitHub Pages 등 정적 호스팅**: 글 링크는 `사이트주소/#/p/abc`. 크롤러는 `#` 뒤를 못 읽어서 글별 OG는 안 붙어요. (탭 제목만 바뀜) 메인 OG는 `index.html`의 `<!--OG-->` 블록을 직접 고치면 돼요.
-- **Firebase Hosting + Functions(Blaze 요금제)**: 글 공유 링크가 자동으로 `https://도메인/p/abc` 가 되고, 함수가 **글별 OG / 관리자가 정한 메인 OG**를 넣어 응답해요. 사람이 열면 곧바로 `#/p/abc` 로 이동합니다.
-  ```bash
-  npm i -g firebase-tools && firebase login && firebase use loog-d8cdd
-  (cd functions && npm install)
-  firebase deploy
-  ```
-- GitHub Pages로 서비스하면서 OG만 Firebase에서 받고 싶다면 `config.js`의 `SHARE_BASE`에 Firebase 주소를 적어요.
+## 메인 링크 미리보기(OG)
+카톡·트위터 같은 미리보기는 `index.html` 안의 태그만 읽어요(정적 사이트라 Firestore 값은 못 읽음).
+1. 관리자 로그인 → 상단 **관리** → **사이트 · 메인 OG**에서 제목·설명·이미지를 입력
+2. 아래에 만들어진 태그를 **태그 복사**
+3. `index.html` 의 `<!--OG-->` ~ `<!--/OG-->` 부분을 통째로 바꿔서 다시 올리기
+
+글마다 다른 미리보기(글별 OG)는 지원하지 않아요. 모든 글 링크가 메인 OG로 보여요.
 
 ## 메모
 - 로컬 확인: `npx serve .` (파일을 더블클릭하면 모듈이 막혀서 안 열려요)
