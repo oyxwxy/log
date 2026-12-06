@@ -11,7 +11,9 @@ function demo(){S.user=ls('u');if(!ls('logs'))ls('logs',[['전화를 끊지 말�
   signOut:async()=>{S.user=null;localStorage.removeItem('u')},invite:async()=>'DEMO'}}
 async function fb(){const B='https://www.gstatic.com/firebasejs/10.12.2/',[{initializeApp},au,fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
  const A=au.getAuth(initializeApp(cfg)),F=fs.getFirestore(),col=(...p)=>fs.collection(F,...p);
- await new Promise(ok=>{let f=1;au.onAuthStateChanged(A,u=>{if(!u)return au.signInAnonymously(A);S.user=u.isAnonymous?null:{uid:u.uid,name:u.email.split('@')[0],email:u.email};f?(f=0,ok()):S.onauth?.()})});
+ await new Promise(ok=>{let f=1;const done=()=>{if(f){f=0;ok()}};setTimeout(done,6000);
+  au.onAuthStateChanged(A,u=>{if(!u){au.signInAnonymously(A).catch(e=>{S.err='익명 로그인이 꺼져 있거나 막혀 있어요 ('+e.code+'). 콘솔 > Authentication에서 익명을 켜주세요.';done()});return}
+   S.user=u.isAnonymous?null:{uid:u.uid,name:u.email.split('@')[0],email:u.email};if(f)done();else S.onauth?.()})});
  return{logs:async()=>(await fs.getDocs(fs.query(col('logs'),fs.orderBy('createdAt','desc'),fs.limit(60)))).docs.map(d=>({id:d.id,...d.data()})),
   log:async id=>{const d=await fs.getDoc(fs.doc(F,'logs',id));return d.exists()?{id,...d.data()}:null},
   addLog:async l=>(await fs.addDoc(col('logs'),{...l,createdAt:Date.now(),uid:S.user.uid,name:S.user.name})).id,

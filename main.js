@@ -4,14 +4,14 @@ import cfg from './config.js';
 const $=s=>document.querySelector(s),ui=h=>$('#ui').innerHTML=h,esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TH={dial:'다이얼',slot:'슬롯머신',map:'지도',paper:'종이'},fmt=t=>new Date(t).toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'});
 const open=id=>location.hash='#/log/'+id,HINT={dial:'번호를 잡고 손가락 멈춤쇠까지 돌리세요 (탭해도 돼요)',map:'스크롤·드래그로 이동하고 핀을 눌러 로그를 여세요',slot:'슬롯머신을 눌러 레버를 당기세요'};
-let D;
+let D;const banner=()=>S.err?`<p class="msg">${esc(S.err)}</p>`:'';
 function nav(){const p=location.hash.slice(2).split('/')[0]||'dial';
  $('#nav').innerHTML=['dial','map','slot'].map(k=>`<a href="#/${k}" class="${p==k?'on':''}">${TH[k]}</a>`).join('')+(S.user?`<a href="#/new" class="on">글쓰기</a><a href="#/login">${esc(S.user.name)}</a>`:`<a href="#/login">로그인</a>`)+`<a href="#" id="exp">백업</a>`;
  $('#exp').onclick=async e=>{e.preventDefault();const ls=await D.logs(),all=[];for(const l of ls)all.push({...l,comments:await D.comments(l.id)});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:'application/json'}));a.download='logs-backup.json';a.click()}}
 async function route(){nav();const[p,a]=location.hash.slice(2).split('/');
  try{
-  if(['','dial','map','slot'].includes(p)){const m=p||'dial',logs=await D.logs();show(m,logs,open);return ui(`<p class="hud">${HINT[m]}</p>${logs.length?'':'<p class="msg">아직 로그가 없어요. 로그인하고 첫 로그를 남겨보세요.</p>'}`)}
+  if(['','dial','map','slot'].includes(p)){const m=p||'dial',logs=await D.logs();show(m,logs,open);return ui(banner()+`<p class="hud">${HINT[m]}</p>${logs.length?'':'<p class="msg">아직 로그가 없어요. 로그인하고 첫 로그를 남겨보세요.</p>'}`)}
   if(p=='log')return await viewLog(a);
   show('dial',[],null,true);
   if(p=='new')return viewNew();
@@ -38,5 +38,5 @@ function viewLogin(mode='in',err=''){
  <p><a href="#" id="sw">${mode=='in'?'추천인 코드가 있나요? 가입하기':'이미 계정이 있나요? 로그인'}</a></p></div></div>`);
  $('#sw').onclick=e=>{e.preventDefault();viewLogin(mode=='in'?'up':'in')};
  $('#lf').onsubmit=async e=>{e.preventDefault();try{mode=='in'?await D.signIn($('#em').value,$('#pw').value):await D.signUp($('#em').value,$('#pw').value,$('#cd').value.trim());nav();location.hash='#/new'}catch(x){viewLogin(mode,x.message)}}}
-addEventListener('hashchange',route);
+addEventListener('hashchange',route);nav();
 init().then(d=>{D=d;S.onauth=route;route()}).catch(e=>ui(`<p class="msg">Firebase 연결 실패: ${esc(e.message)}</p>`));
