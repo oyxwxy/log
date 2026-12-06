@@ -105,8 +105,6 @@ export async function createAsciiBg(canvas) {
 
   const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
   window.addEventListener('pointermove', (e) => { mouse.tx = (e.clientX / W) * 2 - 1; mouse.ty = -((e.clientY / H) * 2 - 1); }, { passive: true });
-  let scrollY = 0;
-  window.addEventListener('scroll', () => (scrollY = window.scrollY), { passive: true });
   let punch = 0;
   const reduce = prefersReducedMotion();
   let last = 0;
@@ -122,7 +120,7 @@ export async function createAsciiBg(canvas) {
     items.forEach((o, i) => {
       o.m.position.set(
         Math.cos(t * o.sp + o.ph) * o.ax + mouse.x * (0.6 + i * 0.15),
-        Math.sin(t * o.sp * 1.3 + o.ph) * o.ay - scrollY * 0.0016 * (1 + i * 0.1) + mouse.y * 0.5,
+        Math.sin(t * o.sp * 1.3 + o.ph) * o.ay + mouse.y * 0.5,
         o.z + Math.sin(t * o.sp * 0.7 + o.ph) * 1.6
       );
       o.m.rotation.x = t * o.spin;
