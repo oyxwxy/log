@@ -36,7 +36,7 @@ function makeAtlas() {
   const x = cv.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = `${Math.round(gh * 0.8)}px "DungGeunMo", ui-monospace, Menlo, Consolas, monospace`;
+  x.font = `${Math.round(gh * 0.8)}px "DungGeunMo", "Malgun Gothic", sans-serif`;
   [...RAMP].forEach((ch, i) => x.fillText(ch, i * gw + gw / 2, gh / 2 + gh * 0.04));
   const t = new THREE.CanvasTexture(cv);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;

@@ -1,6 +1,6 @@
 // 내 페이지: 내 추천인 코드·초대 링크, 내 글 목록, 로그아웃
 import { h, toast, copyText, formatDate, appUrl } from './util.js';
-import { session, signOut, listMyPosts, deletePost, isAdmin } from './store.js';
+import { session, signOut, listMyPosts, deletePost, isAdmin, saveProfile } from './store.js';
 import { skinOf, VISIBILITY } from './skins.js';
 
 export default async function meView(ctx) {
@@ -45,9 +45,39 @@ export default async function meView(ctx) {
   }
   loadPosts();
 
+
+  // ── 프로필 설정 ──
+  const nameIn = h('input', { maxlength: 24, value: me.displayName, required: true });
+  const bioIn = h('textarea', { rows: 3, maxlength: 160, placeholder: '한두 줄 소개 (160자)' });
+  bioIn.value = me.bio || '';
+  let accent = me.accent || '#1fd17f';
+  const colorIn = h('input', { type: 'color', value: accent, 'aria-label': '직접 고르기' });
+  const sw = h('div', { class: 'swatches' });
+  const paint = () => {
+    sw.replaceChildren(...['#1fd17f', '#ff4f9a'].map((c) =>
+      h('button', { type: 'button', class: 'sw' + (accent.toLowerCase() === c ? ' on' : ''), style: `--c:${c}`, 'aria-label': c === '#1fd17f' ? '초록' : '핑크',
+        onClick() { accent = c; colorIn.value = c; paint(); } })), colorIn);
+    profileCard.style.setProperty('--acc', accent);
+  };
+  colorIn.addEventListener('input', () => { accent = colorIn.value; paint(); });
+  const profileCard = h('form', { class: 'panel-card profile-form', onSubmit: async (e) => {
+    e.preventDefault();
+    const displayName = nameIn.value.trim();
+    if (!displayName) return toast('이름을 적어 주세요.');
+    try { await saveProfile(session.user.uid, { displayName, bio: bioIn.value.trim().slice(0, 160), accent }); toast('프로필을 저장했어요'); }
+    catch (err) { console.error(err); toast('저장하지 못했어요. 규칙 배포를 확인해 주세요.'); }
+  } },
+    h('h2', {}, '내 프로필'),
+    h('label', { class: 'fld' }, h('span', {}, '이름'), nameIn),
+    h('label', { class: 'fld' }, h('span', {}, '소개'), bioIn),
+    h('div', { class: 'fld' }, h('span', {}, '내 포인트 컬러 (새 글의 기본 색)'), sw),
+    h('div', { class: 'row' }, h('a', { class: 'link-btn', href: `/u/${session.user.uid}`, 'data-link': '' }, '내 프로필 보기 →'), h('button', { class: 'btn', type: 'submit' }, '저장')));
+  paint();
+
   const root = h('section', { class: 'me' },
-    h('h1', { class: 'page-h' }, me.displayName),
-    h('div', { class: 'card' },
+    h('h1', { class: 'page-h' }, '내 정보'),
+    profileCard,
+    h('div', { class: 'panel-card' },
       h('h2', {}, '내 추천인 코드'),
       h('p', { class: 'hint' }, '이 코드로 가입한 사람은 로그를 올릴 수 있어요.'),
       h('div', { class: 'code-box' },

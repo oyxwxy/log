@@ -300,3 +300,17 @@ export async function listUsers() {
 }
 export const setUserRole = (uid, role) => updateDoc(doc(db, 'users', uid), { role });
 export const renameUser = (uid, displayName) => updateDoc(doc(db, 'users', uid), { displayName });
+
+// ───────────── profile ─────────────
+export async function getUser(uid) {
+  const s = await getDoc(doc(db, 'users', uid));
+  return s.exists() ? { uid, ...s.data() } : null;
+}
+export async function saveProfile(uid, { displayName, bio, accent }) {
+  await updateDoc(doc(db, 'users', uid), { displayName, bio, accent });
+  await refreshProfile();
+}
+export async function listUserPosts(uid) {
+  const snap = await getDocs(query(collection(db, 'posts'), where('authorUid', '==', uid), where('visibility', '==', 'public'), limit(100)));
+  return snap.docs.map(withId).sort(byDateDesc);
+}

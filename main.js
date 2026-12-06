@@ -23,6 +23,7 @@ const ROUTES = [
   [/^\/edit\/([\w-]+)\/?$/, () => import('./editor.js')],
   [/^\/login\/?$/, () => import('./auth.js')],
   [/^\/me\/?$/, () => import('./me.js')],
+  [/^\/u\/([\w-]+)\/?$/, () => import('./user.js')],
   [/^\/admin\/?$/, () => import('./admin.js')],
 ];
 

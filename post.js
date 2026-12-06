@@ -46,7 +46,7 @@ export default async function postView(ctx) {
   }
   if (!post) return notFound(bg, '찾을 수 없는 글이에요.');
 
-  const skin = { id: 'log', shape: 'ico', dark: false };
+  const skin = skinOf(post.skin);
   bg.setShape(skin.shape);
   bg.setTheme(skin.dark ? 'dark' : 'light');
   document.body.classList.toggle('dark-skin', !!skin.dark);
@@ -63,13 +63,13 @@ export default async function postView(ctx) {
   const vis = VISIBILITY.find((v) => v.id === post.visibility);
   const canEdit = !post.demo && session.user && (post.authorUid === session.user.uid || isAdmin());
 
-  const article = h('article', { class: `post skin-${skin.id}` });
+  const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'}` });
   article.append(
     decoFor(skin.id, post),
     h('header', { class: 'post-head' },
       h('h1', {}, post.title),
       h('div', { class: 'meta' },
-        h('span', {}, post.authorName || 'anonymous'),
+        post.demo || !post.authorUid ? h('span', {}, post.authorName || 'anonymous') : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, post.authorName || 'anonymous'),
         h('time', {}, formatDate(post.createdAt)),
         post.visibility && post.visibility !== 'public' ? h('span', { class: 'badge' }, vis?.name) : null,
         post.demo ? h('span', { class: 'badge' }, '샘플') : null)),
