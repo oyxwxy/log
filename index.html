@@ -3,39 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 메인 링크 미리보기(OG). 관리자 화면 → '사이트 · 메인 OG'에서 만든 태그로 이 블록을 통째로 바꾸면 돼요. -->
 <!--OG-->
 <title>LOOG</title>
-<meta name="description" content="LOOG">
+<meta name="description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LOOG">
 <meta property="og:title" content="LOOG">
-<meta property="og:description" content="LOOG">
+<meta property="og:description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta property="og:image" content="">
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="LOOG">
-<meta name="twitter:description" content="LOOG">
+<meta name="twitter:description" content="누구나 한 줄 남기는 가상의 타임라인.">
 <meta name="twitter:image" content="">
 <!--/OG-->
+
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Ccircle cx='11' cy='16' r='6' fill='%2316c47f'/%3E%3Ccircle cx='21' cy='16' r='6' fill='%23ff4d9d'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231fd17f'/%3E%3Cpath d='M16 16m-1 0a1 1 0 1 1 2 0 4 4 0 1 1-7 0 8 8 0 1 1 14 0' fill='none' stroke='%23ff4f9a' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="style.css">
+
 </head>
 <body>
-  <canvas id="world" aria-hidden="true"></canvas>
-  <div id="labels" aria-hidden="true"></div>
+  <canvas id="ascii-bg" aria-hidden="true"></canvas>
+
   <header id="topbar" class="topbar"></header>
   <main id="app" tabindex="-1"></main>
+  <footer id="foot" class="foot"></footer>
   <div id="toasts" aria-live="polite"></div>
 
-  <div id="boot"><div><b>LOOG</b><p id="boot-msg">LOADING_</p></div></div>
-  <noscript><p style="padding:2rem;font-family:monospace">JavaScript required</p></noscript>
+  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#ffffff;font:15px/1.7 system-ui,sans-serif;color:#111513;text-align:center;padding:2rem">
+    <div><b style="font-size:1.6rem;letter-spacing:.1em">LOOG</b><p id="boot-msg">불러오는 중…</p></div>
+  </div>
+  <noscript><p style="padding:2rem;font-family:sans-serif">LOOG는 JavaScript가 필요합니다.</p></noscript>
   <script>
+    // 모듈 로딩/실행이 실패해도 빈 화면 대신 원인을 보여줍니다.
     (function () {
-      function show(msg) { var el = document.getElementById('boot-msg'); if (el) el.innerHTML = msg; }
-      var hint = location.protocol === 'file:' ? '<br>file:// not supported. use a server / GitHub Pages / Firebase Hosting.' : '<br>open in a new tab. check console (F12).';
-      window.addEventListener('error', function (e) { show('ERROR<br><small>' + (e.message || (e.target && e.target.src) || '') + '</small>' + hint); }, true);
-      window.addEventListener('unhandledrejection', function (e) { show('ERROR<br><small>' + ((e.reason && e.reason.message) || e.reason) + '</small>' + hint); });
-      setTimeout(function () { if (document.getElementById('boot')) show('LOADING_' + hint); }, 8000);
+      function show(msg) {
+        var el = document.getElementById('boot-msg');
+        if (el) el.innerHTML = msg;
+      }
+      var hint =
+        location.protocol === 'file:'
+          ? '<br><b>file:// 로 직접 열면 동작하지 않아요.</b><br>로컬 서버(<code>npx serve -s .</code>)나 Firebase/GitHub Pages로 열어 주세요.'
+          : '<br>주소창이 아니라 미리보기/임베드(iframe)에서 열었다면 새 탭에서 직접 열어 보세요.<br>그래도 안 되면 개발자도구(F12) 콘솔의 빨간 에러를 알려 주세요.';
+      window.addEventListener('error', function (e) { show('앗, 불러오지 못했어요.<br><small>' + (e.message || (e.target && e.target.src) || '') + '</small>' + hint); }, true);
+      window.addEventListener('unhandledrejection', function (e) { show('앗, 문제가 생겼어요.<br><small>' + ((e.reason && e.reason.message) || e.reason) + '</small>' + hint); });
+      setTimeout(function () { if (document.getElementById('boot')) show('아직 불러오는 중이에요…' + hint); }, 8000);
     })();
   </script>
   <script type="module" src="main.js"></script>
