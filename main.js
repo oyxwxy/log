@@ -17,7 +17,7 @@ const bg = {
 const fontReady = Promise.race([document.fonts?.load?.('32px "DungGeunMo"').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
 fontReady.then(() => createWorld($('#world')))
   .then((w) => { real = w; w.setTheme(pending.theme); w.setAscii(pending.ascii); w.focus(...pending.focus); document.body.classList.toggle('no-world', !w.ok); })
-  .catch((e) => { console.warn('world disabled', e); $('#world').style.display = 'none'; document.body.classList.add('no-world'); });
+  .catch((e) => { console.warn('world disabled', e); const cv = $('#world'); if (cv) cv.style.display = 'none'; document.body.classList.add('no-world'); });
 const app = $('#app');
 
 const ROUTES = [
@@ -121,7 +121,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(p);
 });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => render().catch((e) => console.error('render failed', e)));
 
 // ── 상단바 / 푸터 ──
 const top = $('#topbar');
@@ -157,4 +157,4 @@ $('#foot').append(
   skinBtn
 );
 
-render();
+render().catch((e) => console.error('render failed', e));

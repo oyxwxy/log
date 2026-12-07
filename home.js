@@ -50,7 +50,7 @@ export default async function home(ctx) {
   function mountHero() {
     if (hero3d) return;
     const my = ++heroToken;
-    createHero(stage).then((r) => { if (!alive || my !== heroToken) r.destroy(); else hero3d = r; });
+    createHero(stage).then((r) => { if (!alive || my !== heroToken) r.destroy(); else hero3d = r; }).catch((e) => console.warn('hero disabled', e));
   }
   function unmountHero() { heroToken++; hero3d?.destroy(); hero3d = null; }
 
@@ -212,7 +212,8 @@ export default async function home(ctx) {
     modal.replaceChildren(card);
     const my = navToken;
     createNav(kind, { box, panel, posts: slice, go: (p) => { closeModal(); go(p); } })
-      .then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; });
+      .then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; })
+      .catch((e) => { console.warn('nav3d failed', e); toast('3D 화면을 열지 못했어요.'); });
   }
 
   const onData = (list, isDemo) => {
