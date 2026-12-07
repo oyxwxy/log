@@ -37,6 +37,8 @@ const emit = () => listeners.forEach((f) => f(session));
 
 export const isMember = () => !!session.profile;
 export const isAdmin = () => session.profile?.role === 'admin';
+/** 관리자이거나, 관리자가 '코드 공유'를 켜 준 회원 */
+export const canShareInvite = () => isAdmin() || session.profile?.canInvite === true;
 
 async function loadProfile(u) {
   if (!u) return null;
@@ -64,28 +66,28 @@ export const sessionReady = new Promise((resolve) => {
 });
 
 // ───────────── auth ─────────────
+export const inviteLeft = (inv) => (inv?.maxUses == null ? Infinity : Math.max(0, inv.maxUses - (inv.uses || 0)));
+
 export async function signUp({ email, password, name, code }) {
   const invCode = String(code || '').trim().toUpperCase();
-  const inv = await getDoc(doc(db, 'invites', invCode)).catch(() => null);
+  const invRef = doc(db, 'invites', invCode || '-');
+  const inv = invCode ? await getDoc(invRef).catch(() => null) : null;
   if (!inv || !inv.exists()) throw { code: 'app/bad-invite' };
+  const invData = inv.data();
+  if (inviteLeft(invData) <= 0) throw { code: 'app/invite-used-up' };
 
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   try {
     await updateProfile(cred.user, { displayName: name });
-    const myCode = genCode();
+    // 가입과 코드 사용 횟수 +1 을 한 번에 — 둘 다 성공해야 가입이 완료돼요.
     const batch = writeBatch(db);
     batch.set(doc(db, 'users', cred.user.uid), {
       displayName: name,
       role: 'member',
       invitedByCode: invCode,
-      inviteCode: myCode,
       createdAt: serverTimestamp(),
     });
-    batch.set(doc(db, 'invites', myCode), {
-      ownerUid: cred.user.uid,
-      ownerName: name,
-      createdAt: serverTimestamp(),
-    });
+    batch.update(invRef, { uses: (invData.uses || 0) + 1 });
     await batch.commit();
   } catch (e) {
     await deleteUser(cred.user).catch(() => {});
@@ -100,6 +102,7 @@ export const resetPassword = (email) => sendPasswordResetEmail(auth, email);
 export function authMessage(e) {
   const map = {
     'app/bad-invite': '추천인 코드가 올바르지 않아요.',
+    'app/invite-used-up': '이 추천인 코드는 사용 횟수를 모두 썼어요. 새 코드를 받아 주세요.',
     'auth/invalid-email': '이메일 형식을 확인해 주세요.',
     'auth/email-already-in-use': '이미 가입된 이메일이에요.',
     'auth/weak-password': '비밀번호는 6자 이상이어야 해요.',
@@ -107,8 +110,9 @@ export function authMessage(e) {
     'auth/wrong-password': '이메일 또는 비밀번호가 맞지 않아요.',
     'auth/user-not-found': '이메일 또는 비밀번호가 맞지 않아요.',
     'auth/too-many-requests': '시도가 너무 많아요. 잠시 후 다시 해주세요.',
+    'app/bad-count': '횟수는 1 이상의 숫자로 적어 주세요.',
     'auth/network-request-failed': '네트워크 연결을 확인해 주세요.',
-    'permission-denied': '권한이 없어요. (추천인 코드나 규칙 배포를 확인해 주세요)',
+    'permission-denied': '가입하지 못했어요. 코드의 남은 횟수나 규칙 배포를 확인해 주세요.',
   };
   return map[e?.code] || e?.message || '알 수 없는 오류가 발생했어요.';
 }
@@ -284,21 +288,36 @@ export async function listInvites() {
   const snap = await getDocs(query(collection(db, 'invites'), orderBy('createdAt', 'desc'), limit(300)));
   return snap.docs.map(withId);
 }
-export async function createInvite() {
+export const INVITE_MAX_ADMIN = 1000;
+export const INVITE_MAX_MEMBER = 10; // 관리자가 코드 공유를 켜 준 회원이 한 코드에 줄 수 있는 최대 횟수 (firestore.rules 와 같은 값)
+/** 추천인 코드 만들기 — 사용 횟수(maxUses) 필수. 관리자 또는 관리자가 '코드 공유'를 켜 준 회원만 가능 */
+export async function createInvite({ maxUses = 1, memo = '' } = {}) {
+  const limitN = isAdmin() ? INVITE_MAX_ADMIN : INVITE_MAX_MEMBER;
+  const n = Math.round(Number(maxUses));
+  if (!Number.isFinite(n) || n < 1 || n > limitN) throw { code: 'app/bad-count', limit: limitN };
   const code = genCode();
   await setDoc(doc(db, 'invites', code), {
     ownerUid: session.user.uid,
     ownerName: session.profile?.displayName || 'admin',
     createdAt: serverTimestamp(),
+    maxUses: n,
+    uses: 0,
+    memo: String(memo || '').trim().slice(0, 40),
   });
   return code;
 }
+export async function listMyInvites(uid) {
+  const snap = await getDocs(query(collection(db, 'invites'), where('ownerUid', '==', uid), limit(100)));
+  return snap.docs.map(withId).sort(byDateDesc);
+}
+export const setInviteMax = (code, maxUses) => updateDoc(doc(db, 'invites', code), { maxUses });
 export const deleteInvite = (code) => deleteDoc(doc(db, 'invites', code));
 export async function listUsers() {
   const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(300)));
   return snap.docs.map(withId);
 }
 export const setUserRole = (uid, role) => updateDoc(doc(db, 'users', uid), { role });
+export const setCanInvite = (uid, canInvite) => updateDoc(doc(db, 'users', uid), { canInvite: !!canInvite });
 export const renameUser = (uid, displayName) => updateDoc(doc(db, 'users', uid), { displayName });
 
 // ───────────── profile ─────────────

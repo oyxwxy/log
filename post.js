@@ -1,37 +1,15 @@
 // 글 화면 — 스킨별 장식 + 본문 + 공유 링크 + 댓글
-import { h, s, mdLite, formatDate, excerpt, setMeta, toast, copyText, prefersReducedMotion, postShareUrl } from './util.js';
+import { h, mdLite, formatDate, excerpt, setMeta, toast, copyText, prefersReducedMotion, postShareUrl } from './util.js';
 import { getPost, deletePost, session, isAdmin, getSite } from './store.js';
 import { skinOf, VISIBILITY } from './skins.js';
 import { commentsSection } from './comments.js';
+import { ICON } from './ascii-art.js';
 
-function miniDial() {
-  const svg = s('svg', { viewBox: '0 0 120 120', class: 'mini-dial', 'aria-hidden': 'true' });
-  svg.append(s('circle', { cx: 60, cy: 60, r: 57, fill: '#b4b7b0', stroke: '#6a6d67', 'stroke-width': 1.5 }));
-  const wheel = s('g', { class: 'mini-wheel' });
-  for (let i = 0; i < 10; i++) {
-    const a = ((-40 + 55 + i * 30) * Math.PI) / 180;
-    wheel.append(s('circle', { cx: 60 + Math.cos(a) * 41, cy: 60 - Math.sin(a) * 41, r: 8.5, fill: '#f7f4ea', stroke: '#15201e', 'stroke-width': 1 }));
-  }
-  svg.append(wheel, s('circle', { cx: 60, cy: 60, r: 25, fill: '#3fb3cc', stroke: '#fff', 'stroke-opacity': 0.6 }),
-    s('path', { d: 'M60 60 m-2 0 a2 2 0 1 1 4 0 a6 6 0 1 1 -11 0 a11 11 0 1 1 20 0', fill: 'none', stroke: '#0e4a45', 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
-  return svg;
-}
-
-function decoFor(skinId, post) {
-  switch (skinId) {
-    case 'sticky':
-      return h('i', { class: 'deco tape' });
-    case 'dial':
-      return h('div', { class: 'deco dial-deco' }, miniDial());
-    case 'map':
-      return h('div', { class: 'deco map-deco' }, h('span', { class: 'pin' }), h('span', { class: 'map-label' }, 'YOU ARE HERE'));
-    case 'slot':
-      return h('div', { class: 'deco slot-deco' }, h('span', { class: 'slot-swirl' }), h('span', { class: 'slot-title' }, 'You give me…'));
-    case 'terminal':
-      return h('div', { class: 'deco term-deco' }, `┌─ loog://p/${post.id} ${'─'.repeat(12)}┐`);
-    default:
-      return null;
-  }
+function decoFor(skinId) {
+  return [
+    skinId === 'sticky' ? h('i', { class: 'deco tape' }) : null,
+    h('pre', { class: 'deco post-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n')),
+  ];
 }
 
 export default async function postView(ctx) {
@@ -65,7 +43,7 @@ export default async function postView(ctx) {
 
   const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'}` });
   article.append(
-    decoFor(skin.id, post),
+    ...decoFor(skin.id).filter(Boolean),
     h('header', { class: 'post-head' },
       h('h1', {}, post.title),
       h('div', { class: 'meta' },

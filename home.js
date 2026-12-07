@@ -5,6 +5,7 @@ import { colorPicker } from './colorpicker.js';
 import { createHero } from './hero3d.js';
 import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
 import { SKINS } from './skins.js';
+import { ICON } from './ascii-art.js';
 
 const DOCK = [
   { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' },
@@ -137,6 +138,7 @@ export default async function home(ctx) {
       : h('a', { class: 'name', href: `/u/${p.authorUid}`, 'data-link': '' }, p.authorName || 'anonymous');
     const slot = h('li', { class: 'slot', style: `--i:${n % 10};--d:${Math.min(n, 12)}` },
       h('article', { class: `card skin-${skinId}`, style: `--acc:${acc}` },
+        h('pre', { class: 'card-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n')),
         cube(p.authorName, acc, p.demo ? null : p.authorUid),
         h('div', { class: 'card-main' },
           h('div', { class: 'who' }, nameEl,

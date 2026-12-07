@@ -15,16 +15,20 @@ service cloud.firestore {
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
 
     // ───────── users ─────────
-    // 가입 시: 유효한 추천인 코드가 있어야 하고, 본인 코드(invites)를 같은 배치에서 같이 만들어야 합니다.
+    // 가입 시: 남은 횟수가 있는 추천인 코드가 있어야 하고, 같은 배치에서 그 코드의 사용 횟수(uses)를 정확히 +1 해야 합니다.
+    // canInvite(코드 공유 허용)는 관리자만 바꿀 수 있어요 (본인은 displayName/bio/accent/avatar 만 수정).
     match /users/{uid} {
       allow read: if true;
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName', 'role', 'invitedByCode', 'inviteCode', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'role', 'invitedByCode', 'createdAt'])
         && request.resource.data.role == 'member'
         && str(request.resource.data.displayName, 1, 24)
         && request.resource.data.createdAt == request.time
         && exists(invitePath(request.resource.data.invitedByCode))
-        && getAfter(invitePath(request.resource.data.inviteCode)).data.ownerUid == uid;
+        && get(invitePath(request.resource.data.invitedByCode)).data.get('uses', 0)
+             < get(invitePath(request.resource.data.invitedByCode)).data.get('maxUses', 1000000000)
+        && getAfter(invitePath(request.resource.data.invitedByCode)).data.get('uses', 0)
+             == get(invitePath(request.resource.data.invitedByCode)).data.get('uses', 0) + 1;
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio', 'accent', 'avatar'])
@@ -36,16 +40,34 @@ service cloud.firestore {
     }
 
     // ───────── invites (추천인 코드) ─────────
+    // 만들 수 있는 사람: 관리자, 그리고 관리자가 users/{uid}.canInvite 를 켜 준 회원(한 코드 최대 10회).
+    // 코드마다 사용 가능 횟수(maxUses)와 사용한 횟수(uses)가 있어요. 가입이 끝날 때마다 uses 가 1씩 올라가요.
     match /invites/{code} {
       allow get: if true;            // 가입 폼에서 코드 검증
-      allow list: if isAdmin();
+      allow list: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'createdAt', 'maxUses', 'uses', 'memo'])
+        && request.resource.data.keys().hasAll(['ownerUid', 'ownerName', 'createdAt', 'maxUses', 'uses', 'memo'])
         && request.resource.data.ownerUid == request.auth.uid
         && str(request.resource.data.ownerName, 1, 24)
         && request.resource.data.createdAt == request.time
-        && (isAdmin() || (!exists(userPath(request.auth.uid)) && existsAfter(userPath(request.auth.uid))));
-      allow delete: if isAdmin();
+        && request.resource.data.uses == 0
+        && request.resource.data.maxUses is int
+        && request.resource.data.maxUses >= 1
+        && str(request.resource.data.memo, 0, 40)
+        && (isAdmin()
+            || (isMember()
+                && get(userPath(request.auth.uid)).data.get('canInvite', false) == true
+                && request.resource.data.maxUses <= 10));
+      // 가입자가 코드 사용 횟수만 +1 (가입 문서와 같은 배치), 또는 관리자가 자유롭게 수정
+      allow update: if isAdmin()
+        || (signedIn()
+            && !exists(userPath(request.auth.uid)) && existsAfter(userPath(request.auth.uid))
+            && getAfter(userPath(request.auth.uid)).data.invitedByCode == code
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uses'])
+            && request.resource.data.get('uses', 0) == resource.data.get('uses', 0) + 1
+            && request.resource.data.get('uses', 0) <= resource.data.get('maxUses', 1000000000));
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
     // ───────── posts ─────────

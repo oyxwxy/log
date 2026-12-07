@@ -47,7 +47,7 @@ export default async function authView(ctx) {
         try {
           if (tab === 'login') await signIn(email.value.trim(), pw.value);
           else await signUp({ email: email.value.trim(), password: pw.value, name: name.value.trim(), code: code.value });
-          toast(tab === 'login' ? '어서 와요' : '가입 완료! 내 추천인 코드는 내 페이지에서 볼 수 있어요.');
+          toast(tab === 'login' ? '어서 와요' : '가입 완료! 어서 와요.');
           navigate(tab === 'login' ? next : '/me');
         } catch (err) {
           console.error(err);
@@ -69,7 +69,7 @@ export default async function authView(ctx) {
               try { await resetPassword(email.value.trim()); toast('재설정 메일을 보냈어요'); } catch (e) { msg.textContent = authMessage(e); }
             },
           }, '비밀번호를 잊었어요')
-        : h('p', { class: 'hint' }, '가입은 이미 가입한 사람의 추천인 코드가 있어야 해요. 코드가 없어도 글 읽기·댓글은 누구나 가능해요.'));
+        : h('p', { class: 'hint' }, '가입에는 관리자가 준 추천인 코드가 필요해요. 코드마다 쓸 수 있는 횟수가 정해져 있어요. 코드가 없어도 글 읽기·댓글은 누구나 가능해요.'));
 
     card.replaceChildren(h('h1', { class: 'page-h' }, tab === 'login' ? '로그인' : '가입'), tabs, form);
   }

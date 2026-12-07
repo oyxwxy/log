@@ -394,3 +394,85 @@ body.modal-open { overflow: hidden; }
 .admin .rows > *, .admin-form { padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .admin .btn { font-size: 1rem; }
 .og-card { padding: 1rem; border: 1px solid var(--line); border-radius: 14px; }
+
+/* ───────────── ASCII 아이콘 (글 모양마다 하나씩) ───────────── */
+.skin-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.6rem; }
+.skin-card { gap: 0.15rem; padding: 0.8rem 0.9rem 0.85rem; border-radius: 16px; }
+.skin-ico { margin: 0 0 0.5rem; min-height: 6.4em; font: 400 0.62rem/1 var(--f-mono); color: var(--green-d); white-space: pre; overflow: hidden; pointer-events: none; }
+.skin-card.on .skin-ico { color: var(--pink-d); }
+.skin-card.on { border-color: var(--green); }
+.skin-card b { font: 700 1rem var(--f-display); }
+
+.card-ico { position: absolute; z-index: 1; top: 0.8rem; right: 1rem; margin: 0; font: 400 0.52rem/1 var(--f-mono); color: var(--acc); white-space: pre; pointer-events: none; transform: translateZ(10px); }
+.card-main > .who, .card-main > h3 { padding-right: 5.6rem; }
+.card.skin-dial::after, .card.skin-map::after, .card.skin-slot::after, .card.skin-paper::after { content: none; }
+.post-ico { top: 14px; right: 16px; margin: 0; font: 400 0.66rem/1 var(--f-mono); color: var(--acc); white-space: pre; }
+.post .post-head { padding-right: 7.5rem; }
+.post .post-ico + .post-head, .post-head { min-height: 3.4rem; }
+@media (max-width: 520px) {
+  .card-ico { font-size: 0.44rem; right: 0.7rem; } .card-main > .who, .card-main > h3 { padding-right: 4.6rem; }
+  .post-ico { font-size: 0.5rem; right: 12px; } .post .post-head { padding-right: 5.6rem; }
+}
+
+/* ───────────── 프로필(내 페이지) ───────────── */
+.profile-info { min-width: 0; }
+.profile-info .page-h { display: flex; align-items: center; flex-wrap: wrap; gap: 0.2rem; }
+.profile-info .row-l { margin-top: 0.4rem; }
+.chip.role { margin-left: 0.5rem; background: rgba(31, 209, 127, 0.14); color: var(--green-d); font-size: 0.85rem; }
+.chip.lock { background: rgba(17, 21, 19, 0.07); color: var(--ink-2); }
+.edit-panel { animation: sheet 0.3s both; }
+.row.end { justify-content: flex-end; }
+.sec-h { display: flex; align-items: center; gap: 0.4rem; margin: 1.4rem 0 0.7rem; }
+.sec-n { display: inline-block; padding: 0 0.6rem; border-radius: 99px; background: rgba(31, 209, 127, 0.14); color: var(--green-d); font: 400 0.95rem var(--f-mono); }
+.post-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.7rem; }
+.post-item { display: grid; grid-template-columns: 5.2rem 1fr; gap: 0.9rem; align-items: start; padding: 0.9rem 1.1rem; background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); border-radius: 16px; transition: border-color 0.2s, box-shadow 0.2s; }
+.post-item:hover { border-color: var(--acc); box-shadow: 0 16px 30px -22px color-mix(in srgb, var(--acc) 70%, transparent); }
+.item-ico { margin: 0; font: 400 0.44rem/1 var(--f-mono); color: var(--acc); white-space: pre; overflow: hidden; }
+.item-main { min-width: 0; }
+.item-ex { margin: 0.1rem 0 0.4rem; color: var(--ink-2); font-size: 0.92rem; word-break: keep-all; overflow-wrap: anywhere; }
+.item-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font: 400 0.95rem var(--f-mono); color: var(--ink-2); }
+.link-btn.danger { color: var(--pink-d); }
+@media (max-width: 520px) { .post-item { grid-template-columns: 1fr; } .item-ico { display: none; } }
+
+/* ───────────── 추천인 코드 UI (내 페이지 + 관리자) ───────────── */
+.invite-new { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0.6rem 0 0.2rem; }
+.invite-new > input:not(.num-in) { flex: 1; min-width: 12rem; width: auto; }
+.num-in, .stepper .num-in { width: 3.8em; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; font: 400 1.1rem var(--f-mono); -moz-appearance: textfield; appearance: textfield; }
+.num-in::-webkit-outer-spin-button, .num-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.num-in:focus { box-shadow: none; }
+.unit { font: 400 1.05rem var(--f-mono); color: var(--ink-2); }
+.invite-rows { margin: 0.8rem 0 0; padding: 0; list-style: none; }
+.invite-row { display: grid; gap: 0.5rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.inv-top { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.inv-code { padding: 0.1rem 0.7rem; border-radius: 10px; background: rgba(31, 209, 127, 0.12); font: 400 1.25rem var(--f-mono); letter-spacing: 0.08em; }
+.inv-memo { color: var(--ink-2); font-size: 0.92rem; }
+.inv-bar { display: flex; align-items: center; gap: 0.8rem; }
+.meter { flex: 1; height: 8px; border-radius: 99px; background: rgba(17, 21, 19, 0.07); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width 0.4s; }
+.inv-count { font: 400 0.98rem var(--f-mono); color: var(--ink-2); white-space: nowrap; }
+.inv-act { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; }
+.invite-row.spent .inv-code { opacity: 0.45; text-decoration: line-through; }
+.invite-row.spent .meter i { background: var(--pink); }
+@media (max-width: 520px) { .inv-bar { flex-direction: column; align-items: stretch; gap: 0.3rem; } .inv-count { white-space: normal; } }
+
+/* ───────────── 관리자 ───────────── */
+.admin { max-width: 860px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; margin-bottom: 1rem; }
+.stat { display: grid; justify-items: center; padding: 0.8rem 0.4rem; background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.stat b { font: 700 1.6rem/1.2 var(--f-display); color: var(--green-d); } .stat:nth-child(2) b { color: var(--pink-d); }
+.stat small { font: 400 0.95rem var(--f-mono); }
+.admin-seg { display: flex; width: 100%; margin-bottom: 1rem; }
+.admin-seg button { flex: 1; }
+.admin .panel-card.admin-form { padding: 1.2rem 1.4rem; border-radius: 18px; }
+.user-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.9rem; align-items: center; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.ava.sm { width: 38px; height: 38px; margin: 0; animation: none; font-size: 1.2rem; }
+.u-main { min-width: 0; } .u-main small { display: block; font: 400 0.92rem var(--f-mono); }
+.u-name { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; } .u-name .chip.role { margin-left: 0; }
+.post-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.switch { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0; border: 0; background: none; cursor: pointer; font: 400 0.98rem var(--f-mono); color: var(--ink-2); }
+.switch i { position: relative; width: 38px; height: 22px; border-radius: 99px; background: rgba(17, 21, 19, 0.16); transition: background 0.2s; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
+.switch.on { color: var(--green-d); } .switch.on i { background: var(--green); } .switch.on i::after { transform: translateX(16px); }
+.switch:disabled { opacity: 0.4; pointer-events: none; }
+.sw-fixed { font: 400 0.92rem var(--f-mono); color: var(--ink-2); }
+@media (max-width: 600px) { .user-row { grid-template-columns: auto 1fr; } .user-row .switch, .user-row .sw-fixed, .user-row > .link-btn { grid-column: 2; justify-self: start; } }

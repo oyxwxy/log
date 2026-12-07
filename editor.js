@@ -3,6 +3,7 @@ import { h, mdLite, toast, imageToAscii, debounce, appPath, storage } from './ut
 import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY } from './skins.js';
 import { colorPicker } from './colorpicker.js';
+import { ICON } from './ascii-art.js';
 
 export default async function editor(ctx) {
   const { bg, navigate } = ctx;
@@ -106,7 +107,8 @@ export default async function editor(ctx) {
   const drawSkins = () => skinGrid.replaceChildren(...SKINS.map((k) =>
     h('button', { type: 'button', class: 'skin-card' + (state.skin === k.id ? ' on' : ''), role: 'radio', 'aria-checked': String(state.skin === k.id),
       onClick() { state.skin = k.id; drawSkins(); drawPreview(); } },
-      h('span', { class: 'glyph' }, k.glyph), h('b', {}, k.name), h('small', {}, k.desc))));
+      h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')),
+      h('b', {}, `${k.glyph} ${k.name}`), h('small', {}, k.desc))));
   const visSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '공개 범위' });
   const drawVis = () => visSeg.replaceChildren(...VISIBILITY.map((v) =>
     h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', title: v.desc, role: 'radio', 'aria-checked': String(state.visibility === v.id),
@@ -118,10 +120,12 @@ export default async function editor(ctx) {
   const prevName = h('b', {}, session.profile?.displayName || '나');
   const prevTitle = h('h3', {});
   const prevBody = h('div', { class: 'md body' });
-  const prevBox = h('article', { class: 'card preview-card' }, h('div', { class: 'card-main' }, h('div', { class: 'who' }, prevName, h('span', { class: 'when' }, '미리보기')), prevTitle, prevBody));
+  const prevIco = h('pre', { class: 'card-ico', 'aria-hidden': 'true' });
+  const prevBox = h('article', { class: 'card preview-card' }, prevIco, h('div', { class: 'card-main' }, h('div', { class: 'who' }, prevName, h('span', { class: 'when' }, '미리보기')), prevTitle, prevBody));
   function drawPreview() {
     prevBox.className = `card preview-card skin-${state.skin}`;
     prevBox.style.setProperty('--acc', state.accent);
+    prevIco.textContent = ICON[state.skin].join('\n');
     prevTitle.textContent = titleIn.value;
     prevBody.innerHTML = mdLite(bodyIn.value) || '<p class="hint">여기에 글이 보여요.</p>';
     drawVisNote();

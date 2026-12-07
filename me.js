@@ -1,8 +1,14 @@
-// 내 설정: 프로필(사진·이름·소개·색) · 초대 코드 · 내 로그 · 로그아웃
-import { h, toast, copyText, formatDate, appUrl } from './util.js';
-import { session, signOut, listMyPosts, deletePost, isAdmin, saveProfile, uploadImage } from './store.js';
+// 내 페이지: 처음엔 '프로필'(사진·이름·소개 + 내가 쓴 글)이 떠요. 수정은 버튼을 눌러야 열려요.
+// 관리자가 '코드 공유'를 켜 준 회원에게만 추천인 코드 패널이 보여요.
+import { h, toast, formatDate, excerpt, clip } from './util.js';
+import {
+  session, signOut, listMyPosts, deletePost, isAdmin, saveProfile, uploadImage, refreshProfile,
+  canShareInvite, listMyInvites, createInvite, INVITE_MAX_MEMBER,
+} from './store.js';
+import { inviteRow } from './invite-ui.js';
 import { skinOf, VISIBILITY } from './skins.js';
 import { colorPicker } from './colorpicker.js';
+import { ICON } from './ascii-art.js';
 
 export default async function meView(ctx) {
   const { bg, navigate } = ctx;
@@ -11,14 +17,36 @@ export default async function meView(ctx) {
     navigate('/login?next=/me');
     return { el: h('div') };
   }
+  await refreshProfile().catch(() => {}); // 관리자가 방금 켠 '코드 공유'를 바로 반영
   const me = session.profile;
-  const inviteLink = appUrl(`/login?code=${me.inviteCode}`);
+  const acc = me.accent || '#1fd17f';
 
-  // ── 프로필 ──
+  // ───────── 프로필 보기 (기본 화면) ─────────
+  const face = (cls) => h('i', { class: cls }, [...me.displayName][0].toUpperCase());
+  const avatarEl = me.avatar
+    ? h('img', { class: 'ava big', src: me.avatar, alt: '' })
+    : h('span', { class: 'cube-wrap big', 'aria-hidden': 'true' }, h('span', { class: 'cube' }, face('f'), face('b'), face('r'), face('l'), face('t'), face('d')));
+
+  const editBtn = h('button', { class: 'btn ghost', type: 'button', 'aria-expanded': 'false', onClick() { toggleEdit(); } }, '프로필 수정');
+  const head = h('div', { class: 'profile-head' },
+    avatarEl,
+    h('div', { class: 'profile-info' },
+      h('h1', { class: 'page-h' }, me.displayName, isAdmin() ? h('span', { class: 'chip role' }, 'ADMIN') : null),
+      h('p', { class: 'bio' }, me.bio || '아직 소개가 없어요. 프로필 수정에서 한두 줄 적어 보세요.'),
+      h('p', { class: 'meta' }, me.createdAt ? h('span', {}, `${formatDate(me.createdAt, false)} 입장`) : null),
+      h('div', { class: 'row-l' },
+        h('a', { class: 'btn', href: '/write', 'data-link': '' }, '새 로그'),
+        editBtn,
+        isAdmin() ? h('a', { class: 'btn ghost', href: '/admin', 'data-link': '' }, '관리자') : null,
+        h('span', { class: 'grow' }),
+        h('button', { class: 'link-btn', type: 'button', async onClick() { await signOut(); toast('로그아웃했어요'); navigate('/'); } }, '로그아웃'))));
+
+  // ───────── 프로필 수정 (눌렀을 때만 열림) ─────────
   let avatar = me.avatar || '';
-  const face = h('div', { class: 'ava-edit' });
+  const editFace = h('div', { class: 'ava-edit' });
+  const nameIn = h('input', { maxlength: 24, value: me.displayName, required: true });
   const drawFace = () => {
-    face.replaceChildren(avatar
+    editFace.replaceChildren(avatar
       ? h('img', { class: 'ava big', src: avatar, alt: '프로필 사진' })
       : h('span', { class: 'ava big ph' }, [...(nameIn.value || me.displayName)][0].toUpperCase()));
   };
@@ -32,7 +60,6 @@ export default async function meView(ctx) {
       drawFace(); toast('사진을 골랐어요. 저장을 눌러 주세요.');
     } catch (e) { console.error(e); toast('업로드 실패: ' + (e.message || ''), 4000); }
   });
-  const nameIn = h('input', { maxlength: 24, value: me.displayName, required: true });
   const bioIn = h('textarea', { rows: 3, maxlength: 160, placeholder: '한두 줄 소개' });
   bioIn.value = me.bio || '';
   const count = h('small', { class: 'hint' }, `${bioIn.value.length}/160`);
@@ -41,64 +68,104 @@ export default async function meView(ctx) {
   const cp = colorPicker({ value: me.accent || '#1fd17f' });
   drawFace();
 
-  const profile = h('form', { class: 'panel-card', onSubmit: async (e) => {
-    e.preventDefault();
-    const displayName = nameIn.value.trim();
-    if (!displayName) return toast('이름을 적어 주세요.');
-    try {
-      await saveProfile(session.user.uid, { displayName, bio: bioIn.value.trim().slice(0, 160), accent: cp.get(), avatar });
-      toast('저장했어요');
-    } catch (err) { console.error(err); toast('저장하지 못했어요. 규칙 배포를 확인해 주세요.', 4000); }
-  } },
-    h('h2', {}, '프로필'),
+  const editPanel = h('form', {
+    class: 'panel-card edit-panel', hidden: true,
+    async onSubmit(e) {
+      e.preventDefault();
+      const displayName = nameIn.value.trim();
+      if (!displayName) return toast('이름을 적어 주세요.');
+      try {
+        await saveProfile(session.user.uid, { displayName, bio: bioIn.value.trim().slice(0, 160), accent: cp.get(), avatar });
+        toast('저장했어요');
+        navigate('/me'); // 같은 주소면 화면만 다시 그려요
+      } catch (err) { console.error(err); toast('저장하지 못했어요. 규칙 배포를 확인해 주세요.', 4000); }
+    },
+  },
+    h('h2', {}, '프로필 수정'),
     h('div', { class: 'me-top' },
-      h('div', { class: 'ava-col' }, face,
+      h('div', { class: 'ava-col' }, editFace,
         h('button', { class: 'btn ghost', type: 'button', onClick() { file.click(); } }, '사진 바꾸기'),
         h('button', { class: 'link-btn', type: 'button', onClick() { avatar = ''; drawFace(); } }, '사진 지우기'), file),
       h('div', { class: 'me-fields' },
         h('label', { class: 'fld' }, h('span', {}, '이름'), nameIn),
-        h('label', { class: 'fld' }, h('span', {}, '소개'), bioIn, count))),
-    h('div', { class: 'opt-row' },
-      h('div', {}, h('h2', {}, '내 포인트 색'), cp.el, h('small', { class: 'hint' }, '새 글의 기본 색이에요.')),
-      h('div', { class: 'end-col' }, h('a', { class: 'link-btn', href: `/u/${session.user.uid}`, 'data-link': '' }, '내 프로필 보기 →'), h('button', { class: 'btn', type: 'submit' }, '저장'))));
+        h('label', { class: 'fld' }, h('span', {}, '소개'), bioIn, count),
+        h('div', { class: 'fld' }, h('span', {}, '내 포인트 색 (새 글의 기본 색)'), cp.el))),
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn ghost', type: 'button', onClick() { toggleEdit(false); } }, '닫기'),
+      h('button', { class: 'btn', type: 'submit' }, '저장')));
 
-  // ── 내 로그 ──
-  const list = h('ul', { class: 'my-posts' }, h('li', { class: 'empty' }, '불러오는 중…'));
+  function toggleEdit(force) {
+    const open = typeof force === 'boolean' ? force : editPanel.hidden;
+    editPanel.hidden = !open;
+    editBtn.setAttribute('aria-expanded', String(open));
+    editBtn.textContent = open ? '수정 닫기' : '프로필 수정';
+    if (open) editPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // ───────── 추천인 코드 (관리자가 켜 준 회원만) ─────────
+  let invitePanel = null;
+  if (canShareInvite()) {
+    const list = h('ul', { class: 'rows invite-rows' }, h('li', { class: 'empty' }, '불러오는 중…'));
+    const cap = isAdmin() ? 1000 : INVITE_MAX_MEMBER;
+    const countIn = h('input', { class: 'num-in', type: 'number', inputmode: 'numeric', min: 1, max: cap, value: 1, 'aria-label': '사용 횟수' });
+    const clampCount = () => { countIn.value = Math.max(1, Math.min(cap, Math.round(+countIn.value || 1))); };
+    countIn.addEventListener('change', clampCount);
+    const bump = (d) => { countIn.value = (+countIn.value || 1) + d; clampCount(); };
+    const memoIn = h('input', { maxlength: 40, placeholder: '메모 (누구에게 줄 코드인지, 선택)' });
+    async function loadInvites() {
+      try {
+        const items = await listMyInvites(session.user.uid);
+        list.replaceChildren(...(items.length ? items.map((i) => inviteRow(i, loadInvites)) : [h('li', { class: 'empty' }, '아직 만든 코드가 없어요.')]));
+      } catch (e) { console.error(e); list.replaceChildren(h('li', { class: 'empty' }, '코드를 불러오지 못했어요.')); }
+    }
+    const makeBtn = h('button', { class: 'btn', type: 'button', async onClick() {
+      clampCount();
+      makeBtn.disabled = true;
+      try { const c = await createInvite({ maxUses: +countIn.value, memo: memoIn.value }); memoIn.value = ''; toast(`새 코드: ${c}`); await loadInvites(); }
+      catch (e) { console.error(e); toast(e?.code === 'permission-denied' ? '코드를 만들 권한이 없어요. 관리자에게 물어 주세요.' : '만들지 못했어요'); }
+      finally { makeBtn.disabled = false; }
+    } }, '＋ 코드 만들기');
+    invitePanel = h('section', { class: 'panel-card' },
+      h('h2', {}, '내 추천인 코드'),
+      h('p', { class: 'hint' }, `관리자가 코드 공유를 켜 줬어요. 코드 하나당 최대 ${cap}명까지 가입시킬 수 있고, 횟수가 다 차면 더는 쓸 수 없어요.`),
+      h('div', { class: 'invite-new' },
+        h('span', { class: 'stepper' },
+          h('button', { type: 'button', 'aria-label': '횟수 줄이기', onClick() { bump(-1); } }, '−'), countIn,
+          h('button', { type: 'button', 'aria-label': '횟수 늘리기', onClick() { bump(1); } }, '+')),
+        h('span', { class: 'unit' }, '회 사용'), memoIn, makeBtn),
+      list);
+    loadInvites();
+  }
+
+  // ───────── 쓴 글 ─────────
+  const list = h('ul', { class: 'post-list' }, h('li', { class: 'empty' }, '불러오는 중…'));
+  const postsHead = h('h2', { class: 'sec-h' }, '쓴 글');
   async function loadPosts() {
     try {
       const posts = await listMyPosts(session.user.uid);
+      postsHead.replaceChildren('쓴 글 ', h('span', { class: 'sec-n' }, String(posts.length)));
       list.replaceChildren(...(posts.length
-        ? posts.map((p) => h('li', {},
-            h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
-            h('span', { class: 'chip' }, skinOf(p.skin).name),
-            h('span', { class: 'chip' }, VISIBILITY.find((v) => v.id === p.visibility)?.name || ''),
-            h('time', {}, formatDate(p.createdAt, false)),
-            h('span', { class: 'grow' }),
-            h('a', { class: 'link-btn', href: `/edit/${p.id}`, 'data-link': '' }, '수정'),
-            h('button', { class: 'link-btn danger', type: 'button', async onClick() {
-              if (!confirm(`"${p.title}" 을(를) 삭제할까요?`)) return;
-              await deletePost(p.id).then(loadPosts).catch(() => toast('삭제 실패'));
-            } }, '삭제')))
-        : [h('li', { class: 'empty' }, '아직 쓴 로그가 없어요.')]));
+        ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: `--acc:${p.accent || acc}` },
+            h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
+            h('div', { class: 'item-main' },
+              h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
+              h('p', { class: 'item-ex' }, clip(excerpt(p.body, 110), 110)),
+              h('div', { class: 'item-meta' },
+                h('span', { class: 'chip' }, skinOf(p.skin).name),
+                p.visibility !== 'public' ? h('span', { class: 'chip lock' }, VISIBILITY.find((v) => v.id === p.visibility)?.name || '') : null,
+                h('time', {}, formatDate(p.createdAt, false)),
+                h('span', { class: 'grow' }),
+                h('a', { class: 'link-btn', href: `/edit/${p.id}`, 'data-link': '' }, '수정'),
+                h('button', { class: 'link-btn danger', type: 'button', async onClick() {
+                  if (!confirm(`"${p.title}" 을(를) 삭제할까요?`)) return;
+                  await deletePost(p.id).then(loadPosts).catch(() => toast('삭제 실패'));
+                } }, '삭제')))))
+        : [h('li', { class: 'empty' }, '아직 쓴 로그가 없어요. 위의 “새 로그”로 첫 글을 남겨 보세요.')]));
     } catch (e) { console.error(e); list.replaceChildren(h('li', { class: 'empty' }, '목록을 불러오지 못했어요.')); }
   }
   loadPosts();
 
-  const root = h('section', { class: 'me' },
-    h('h1', { class: 'page-h' }, '설정'),
-    profile,
-    h('section', { class: 'panel-card' },
-      h('h2', {}, '내 추천인 코드'),
-      h('p', { class: 'hint' }, '이 코드로 가입한 사람은 로그를 올릴 수 있어요.'),
-      h('div', { class: 'code-box' },
-        h('code', {}, me.inviteCode),
-        h('button', { class: 'btn ghost', type: 'button', async onClick() { toast((await copyText(me.inviteCode)) ? '코드를 복사했어요' : '복사 실패'); } }, '코드 복사'),
-        h('button', { class: 'btn', type: 'button', async onClick() { toast((await copyText(inviteLink)) ? '초대 링크를 복사했어요' : '복사 실패'); } }, '초대 링크 복사'))),
-    h('section', { class: 'panel-card' }, h('h2', {}, '내 로그'), list),
-    h('div', { class: 'row-l' },
-      h('a', { class: 'btn', href: '/write', 'data-link': '' }, '새 로그'),
-      isAdmin() ? h('a', { class: 'btn ghost', href: '/admin', 'data-link': '' }, '관리자') : null,
-      h('span', { class: 'grow' }),
-      h('button', { class: 'btn ghost', type: 'button', async onClick() { await signOut(); toast('로그아웃했어요'); navigate('/'); } }, '로그아웃')));
+  const root = h('section', { class: 'profile me', style: `--acc:${acc}` },
+    head, editPanel, invitePanel, postsHead, list);
   return { el: root };
 }
