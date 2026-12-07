@@ -63,69 +63,56 @@ function dial(c) {
   const { T, scene, posts, go, panel } = c;
   const list = posts.slice(0, PAGE.dial);
   const root = new T.Group(); scene.add(root);
-  const DEG = Math.PI / 180;
-  // 멈춤쇠는 -40° 위치. n번째 구멍은 멈춤쇠까지 (55 + 30·(n-1))° 돌려야 합니다.
-  const STOP = -40 * DEG;
-  const need = (k) => (55 + 30 * k) * DEG;
-  const holeAng = (k) => STOP + need(k);
-  const R_RING = 1.64, R_HOLE = 0.37;
+  const STOP = -Math.PI / 3;
+  const STEP = Math.PI / 6;
+  const holeAng = (k) => STOP + (k + 1) * STEP;
+  const need = (k) => (k + 1) * STEP;
+  const R_DISC = 3.0, R_HOLE = 0.46, R_RING = 2.15;
 
-  // 금속 느낌: 환경맵이 없으므로 너무 어둡지 않게 낮은 metalness
-  const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05, ...o });
-  const metal = (color) => std(color, { metalness: 0.3, roughness: 0.4 });
+  const base = new T.Mesh(new T.CylinderGeometry(3.45, 3.45, 0.5, 36), gloss(T, 0xf2f5f3));
+  base.rotation.x = Math.PI / 2; base.position.z = -0.55; root.add(base);
 
-  const base = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 0.34, 72), metal(0xd9dcd8));
-  base.rotation.x = Math.PI / 2; root.add(base);
-  const lip = new T.Mesh(new T.TorusGeometry(2.6, 0.09, 14, 96), metal(0xb4b7b3));
-  lip.position.z = 0.17; root.add(lip);
-  const rim = new T.Mesh(new T.TorusGeometry(2.82, 0.025, 8, 96), new T.MeshBasicMaterial({ color: 0x1fd17f }));
+  const backTex = canvasTex(T, 1024, 1024, (g) => {
+    g.fillStyle = '#eef3f0'; g.fillRect(0, 0, 1024, 1024);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '104px "DungGeunMo", "Malgun Gothic", sans-serif';
+    for (let k = 0; k < 10; k++) {
+      const a = holeAng(k);
+      g.fillStyle = k % 2 ? '#d6246f' : '#0b8f55';
+      g.fillText(String((k + 1) % 10), 512 + Math.cos(a) * (R_RING / R_DISC) * 512, 512 - Math.sin(a) * (R_RING / R_DISC) * 512 + 4);
+    }
+  });
+  const back = new T.Mesh(new T.CircleGeometry(R_DISC, 64), new T.MeshBasicMaterial({ map: backTex }));
+  back.position.z = -0.28; root.add(back);
+
+  const sh = new T.Shape(); sh.absarc(0, 0, R_DISC, 0, Math.PI * 2, false);
+  for (let k = 0; k < 10; k++) {
+    const hp = new T.Path();
+    hp.absarc(Math.cos(holeAng(k)) * R_RING, Math.sin(holeAng(k)) * R_RING, R_HOLE, 0, Math.PI * 2, true);
+    sh.holes.push(hp);
+  }
+  const disc = new T.Mesh(
+    new T.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, curveSegments: 20 }),
+    gloss(T, 0xdfe8e3)
+  );
+  disc.position.z = -0.1; root.add(disc);
+
+  const cap = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.2, 24), gloss(T, 0x1fd17f));
+  cap.rotation.x = Math.PI / 2; cap.position.z = 0.24; root.add(cap);
+  const capTop = new T.Mesh(new T.CircleGeometry(0.8, 48), new T.MeshBasicMaterial({
+    map: canvasTex(T, 256, 256, (g) => {
+      g.fillStyle = 'rgba(255,255,255,0)'; g.clearRect(0, 0, 256, 256);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '70px "DungGeunMo", "Malgun Gothic", sans-serif'; g.fillText('LOOG', 128, 132);
+    }), transparent: true,
+  }));
+  capTop.position.z = 0.35; root.add(capTop);
+
+  const stop = new T.Mesh(new T.BoxGeometry(0.55, 0.16, 0.4), gloss(T, 0xff4f9a));
+  stop.position.set(Math.cos(STOP) * 3.1, Math.sin(STOP) * 3.1, 0.1); stop.rotation.z = STOP; root.add(stop);
+  const rim = new T.Mesh(new T.TorusGeometry(3.3, 0.025, 6, 48), new T.MeshBasicMaterial({ color: 0x1fd17f }));
   rim.position.z = 0.05; root.add(rim);
 
-  const wheel = new T.Group(); wheel.position.z = 0.2; root.add(wheel);
-  const disc = new T.Mesh(new T.CylinderGeometry(2.34, 2.34, 0.1, 72), metal(0xe6e8e4));
-  disc.rotation.x = Math.PI / 2; wheel.add(disc);
-
-  const plates = [];
-  const digitTex = (txt, color) => canvasTex(T, 128, 128, (g) => {
-    g.clearRect(0, 0, 128, 128);
-    g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '84px "DungGeunMo", "Malgun Gothic", sans-serif'; g.fillText(txt, 64, 68);
-  });
-  for (let k = 0; k < 10; k++) {
-    const a = holeAng(k), x = Math.cos(a) * R_RING, y = Math.sin(a) * R_RING;
-    const on = k < list.length;
-    const plate = new T.Mesh(new T.CylinderGeometry(R_HOLE, R_HOLE, 0.16, 32), std(on ? 0xffffff : 0xcfd2cf, { roughness: 0.6 }));
-    plate.rotation.x = Math.PI / 2; plate.position.set(x, y, 0.07);
-    const ring = new T.Mesh(new T.TorusGeometry(R_HOLE, 0.05, 10, 32), std(on ? 0x252a28 : 0xb4b7b3));
-    ring.position.set(x, y, 0.15);
-    const num = new T.Mesh(new T.PlaneGeometry(0.56, 0.56),
-      new T.MeshBasicMaterial({ map: digitTex(String((k + 1) % 10), on ? (k % 2 ? '#d6246f' : '#0b8f55') : '#9aa09c'), transparent: true }));
-    num.position.set(x, y, 0.16);
-    wheel.add(plate, ring, num);
-    plates.push(plate);
-  }
-
-  const core = new T.Mesh(new T.CylinderGeometry(1.02, 1.02, 0.32, 56), std(0x1fd17f, { roughness: 0.4 }));
-  core.rotation.x = Math.PI / 2; core.position.z = 0.34; root.add(core);
-  const sp = [];
-  for (let i = 0; i <= 220; i++) {
-    const t = i / 220, a = t * Math.PI * 2 * 2.6, r = 0.07 + t * 0.78;
-    sp.push(new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0));
-  }
-  const swirl = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(sp), 300, 0.065, 8, false), std(0x0a3d2c));
-  swirl.position.z = 0.52; root.add(swirl);
-
-  const arc = [];
-  for (let i = 0; i <= 12; i++) {
-    const a = (-20 - i * 3.6) * DEG;
-    arc.push(new T.Vector3(Math.cos(a) * 2.42, Math.sin(a) * 2.42, 0.34));
-  }
-  root.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(arc), 24, 0.11, 10, false), metal(0xa9acaa)));
-  const stopCap = new T.Mesh(new T.SphereGeometry(0.13, 12, 10), std(0xff4f9a, { roughness: 0.4 }));
-  stopCap.position.copy(arc[arc.length - 1]); root.add(stopCap);
-
   panel.replaceChildren(
-    h('p', { class: 'nav-hint' }, '숫자 버튼을 잡고 분홍색 멈춤쇠까지 돌려 보세요. 눌러도 알아서 돌아가요.'),
+    h('p', { class: 'nav-hint' }, '구멍에 손가락을 대고 분홍색 멈춤쇠까지 돌려 보세요. 눌러도 알아서 돌아가요.'),
     list.length
       ? h('ol', { class: 'dial-index' }, ...list.map((p, k) =>
           h('li', {}, h('a', { href: `/p/${p.id}`, 'data-link': '' }, h('b', {}, String((k + 1) % 10)), clip(p.title, 28)))))
@@ -142,7 +129,7 @@ function dial(c) {
   };
   const norm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const holeUnder = (l) => {
-    let best = -1, bd = R_HOLE + 0.3;
+    let best = -1, bd = R_HOLE + 0.55;
     for (let k = 0; k < list.length; k++) {
       const a = holeAng(k) - rot;
       const d = Math.hypot(l.x - Math.cos(a) * R_RING, l.y - Math.sin(a) * R_RING);
@@ -152,7 +139,7 @@ function dial(c) {
   };
 
   return {
-    pickables: [disc, ...plates], fitW: 7.4, fitH: 7.6,
+    pickables: [disc], fitW: 8.2, fitH: 8.4,
     down(hit) {
       if (!hit || state !== 'idle') return;
       plane.setFromNormalAndCoplanarPoint(new T.Vector3(0, 0, 1).transformDirection(root.matrixWorld), root.getWorldPosition(new T.Vector3()));
@@ -189,8 +176,7 @@ function dial(c) {
         const m = t % 7;
         rot = m < 0.7 ? Math.sin((m / 0.7) * Math.PI) * 0.2 : 0;
       }
-      wheel.rotation.z = -rot;
-      swirl.rotation.z = t * 0.5;
+      disc.rotation.z = -rot;
       root.rotation.y = c.mouse.x * 0.35 + Math.sin(t * 0.5) * 0.05;
       root.rotation.x = -c.mouse.y * 0.25 + Math.sin(t * 0.4) * 0.04;
       root.position.y = Math.sin(t * 0.9) * 0.1;
