@@ -1,20 +1,26 @@
-// 3D 월드 배경 — 다이얼 · 슬롯머신 · 접힌 지도 · 메모 링 · 종이학이 떠 있는 장면 전체를 ASCII 셰이더로 그립니다.
-// 화면(페이지)마다 카메라가 해당 오브젝트로 날아가요: bg.focus('dial' | 'slot' | 'map' | 'ring' | 'home' | 'away').
-// three.js는 CDN에서 동적으로 불러오며, 실패해도 사이트는 정상 동작합니다(world.ok === false).
-import { prefersReducedMotion } from './util.js';
+// 3D 월드 — three.js 도형(다이얼 / 슬롯머신 / 접힌 지도 / 메모 링 / 종이학)을 장면에 배치하고,
+// 전체 장면을 ASCII 셰이더로 렌더링합니다. 카메라는 선택한 오브젝트로 날아갑니다.
+// three.js는 CDN에서 동적으로 불러오며, 실패하면 world.ok === false 로 동작(사이트 자체는 정상).
+import { hashStr, clip } from './util.js';
+import { accentFor } from './skins.js';
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 let THREE;
 
-const GREEN = 0x1fd17f;
-const PINK = 0xff4f9a;
+const GREEN = 0x16c47f;
+const PINK = 0xff4d9d;
 const RAMP = ' .:-=+*#%@';
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+const normDeg = (d) => { while (d > 180) d -= 360; while (d < -180) d += 360; return d; };
 
-export const STUB = { ok: false, ascii: true, focus() {}, setTheme() {}, setAscii() {}, pulse() {} };
+export const STUB = {
+  ok: false, handlers: {}, ascii: true,
+  setData() {}, focus() {}, setAscii() {}, pullSlot() {}, pulse() {},
+  down: () => false, move: () => '', up() {}, leave() {},
+};
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FRAG = `
@@ -25,7 +31,6 @@ uniform sampler2D uAtlas;
 uniform vec2 uGrid;
 uniform float uN;
 uniform float uTime;
-uniform float uDark;
 float lum(vec3 c){ return dot(pow(c, vec3(0.4545)), vec3(0.299, 0.587, 0.114)); }
 void main(){
   vec2 g = vUv * uGrid;
@@ -40,8 +45,7 @@ void main(){
   float lu = lum(texture2D(uScene, cuv + vec2(0.0, px.y)).rgb);
   float ld = lum(texture2D(uScene, cuv - vec2(0.0, px.y)).rgb);
   float edge = max(max(abs(l - lr), abs(l - ll)), max(abs(l - lu), abs(l - ld)));
-  float base = mix((1.0 - l) * 0.85, l * 0.95, uDark);
-  float ink = clamp(max(base, edge * 2.4), 0.0, 0.999);
+  float ink = clamp(max((1.0 - l) * 0.85, edge * 2.4), 0.0, 0.999);
   float n = fract(sin(dot(cell, vec2(12.9898, 78.233)) + floor(uTime * 5.0)) * 43758.5453);
   ink = clamp(ink + (n - 0.5) * 0.05 * step(0.06, ink), 0.0, 0.999);
   float idx = floor(ink * uN);
@@ -51,12 +55,11 @@ void main(){
   float mn = min(min(c.r, c.g), c.b);
   vec3 hue = mx > 0.001 ? c / mx : vec3(0.0);
   float sat = smoothstep(0.08, 0.4, mx - mn);
-  vec3 inkLight = mix(vec3(0.10, 0.11, 0.11), hue * 0.82, sat);
-  vec3 inkDark = mix(vec3(0.82, 0.90, 0.86), hue, sat);
-  gl_FragColor = vec4(mix(inkLight, inkDark, uDark), a);
+  vec3 col = mix(vec3(0.10, 0.11, 0.11), hue * 0.82, sat);
+  gl_FragColor = vec4(col, a);
 }`;
 
-export async function createWorld(canvas) {
+export async function createWorld(canvas, labelsEl) {
   try {
     THREE = await import(/* @vite-ignore */ THREE_URL);
   } catch (e) {
@@ -65,14 +68,14 @@ export async function createWorld(canvas) {
   }
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'default' });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
   } catch (e) {
     canvas.style.display = 'none';
     return STUB;
   }
   renderer.setClearColor(0x000000, 0);
 
-  const world = { ok: true, ascii: true };
+  const world = { ok: true, handlers: {}, ascii: true };
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xffffff);
   scene.fog = new THREE.Fog(0xffffff, 30, 74);
@@ -91,7 +94,8 @@ export async function createWorld(canvas) {
 
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05, ...o });
   const metal = (color = 0xcfd2cf) => std(color, { metalness: 0.55, roughness: 0.36 });
-  const pastel = (hex) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.5);
+  const accentOf = (p) => new THREE.Color(accentFor(p));
+  const pastel = (c) => c.clone().lerp(new THREE.Color(0xffffff), 0.5);
 
   // ───────────── ASCII 패스 ─────────────
   function makeAtlas() {
@@ -101,7 +105,7 @@ export async function createWorld(canvas) {
     const x = cv.getContext('2d');
     x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `${Math.round(gh * 0.82)}px "DungGeunMo", ui-monospace, Menlo, Consolas, monospace`;
+    x.font = `${Math.round(gh * 0.82)}px NeoDunggeunmo, ui-monospace, Menlo, Consolas, monospace`;
     [...RAMP].forEach((ch, i) => x.fillText(ch, i * gw + gw / 2, gh / 2 + 2));
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
@@ -110,20 +114,20 @@ export async function createWorld(canvas) {
   }
   const uniforms = {
     uScene: { value: null }, uAtlas: { value: makeAtlas() },
-    uGrid: { value: new THREE.Vector2(100, 50) }, uN: { value: RAMP.length }, uTime: { value: 0 }, uDark: { value: 0 },
+    uGrid: { value: new THREE.Vector2(100, 50) }, uN: { value: RAMP.length }, uTime: { value: 0 },
   };
   const quadScene = new THREE.Scene();
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false })));
-  document.fonts?.load('32px "DungGeunMo"').then(() => { uniforms.uAtlas.value = makeAtlas(); }).catch(() => {});
+  document.fonts?.load('32px NeoDunggeunmo').then(() => { uniforms.uAtlas.value = makeAtlas(); }).catch(() => {});
 
   let rt = null, W = 1, H = 1;
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(W, H, false);
-    const cw = W < 700 ? 6 : 8;
+    const cw = W < 700 ? 5 : 7;
     const cols = Math.ceil(W / cw), rows = Math.ceil(H / (cw * 2));
     uniforms.uGrid.value.set(cols, rows);
     rt?.dispose();
@@ -148,7 +152,6 @@ export async function createWorld(canvas) {
   }
 
   // ───────────── 환경: 바닥 격자 / 먼지 / 종이학 ─────────────
-  const gridMat = new THREE.LineBasicMaterial({ color: 0xf0f0f0 });
   const grid = (() => {
     const pts = [];
     const S = 3.2, N = 24;
@@ -158,7 +161,7 @@ export async function createWorld(canvas) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const m = new THREE.LineSegments(g, gridMat);
+    const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe9e9e9 }));
     m.position.y = -3.6;
     scene.add(m);
     return m;
@@ -176,6 +179,12 @@ export async function createWorld(canvas) {
 
   function makeCrane(color) {
     const mat = std(color, { flatShading: true, side: THREE.DoubleSide, roughness: 0.7 });
+    const tri = (...v) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+      g.computeVertexNormals();
+      return g;
+    };
     const F = [0, 0.1, 0.9], K = [0, 0.1, -0.9], U = [0, 0.38, 0], D = [0, -0.28, 0], L = [0.2, 0.08, 0], R = [-0.2, 0.08, 0];
     const bodyTris = [[U, F, L], [U, L, K], [U, K, R], [U, R, F], [D, F, L], [D, L, K], [D, K, R], [D, R, F]];
     const parts = [...bodyTris,
@@ -185,10 +194,10 @@ export async function createWorld(canvas) {
     const g = new THREE.Group();
     const pos = [];
     parts.forEach((t) => t.forEach((p) => pos.push(...p)));
-    const bodyGeo = new THREE.BufferGeometry();
-    bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    bodyGeo.computeVertexNormals();
-    g.add(new THREE.Mesh(bodyGeo, mat));
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    bg.computeVertexNormals();
+    g.add(new THREE.Mesh(bg, mat));
     const wingGeo = new THREE.BufferGeometry();
     wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
       0.05, 0, 0.5, 0.05, 0, -0.5, 1.5, 0.05, -0.3,
@@ -208,17 +217,27 @@ export async function createWorld(canvas) {
   });
 
   // ───────────── 오브젝트 공통 ─────────────
+  const interactive = [];
+  const labels = [];
+  function mkLabel(cls) {
+    const el = document.createElement('span');
+    el.className = 'lab ' + (cls || '');
+    labelsEl.append(el);
+    return el;
+  }
   const attractions = {};
   function addAttraction(name, group, pos, o = {}) {
     group.position.copy(pos);
     scene.add(group);
     attractions[name] = { name, group, base: pos.clone(), phase: Math.random() * 6, tiltX: o.tiltX || 0, radius: o.radius || 3, lookY: o.lookY || 0 };
   }
+  const reg = (mesh, data) => { mesh.userData = { ...mesh.userData, ...data }; interactive.push(mesh); return mesh; };
 
   // ───────────── 다이얼 ─────────────
   const STOP = -40;
-  const thetaOf = (n) => STOP + 55 + 30 * (n - 1);
-  const dial = { wheel: null, swirl: null };
+  const needOf = (n) => 55 + 30 * (n - 1);
+  const thetaOf = (n) => STOP + needOf(n);
+  const dial = { rot: 0, drag: null, busy: false, wheel: null, plates: [], rings: [], posts: [], swirl: null, labels: [] };
   (function buildDial() {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.34, 72), metal(0xd9dcd8));
@@ -242,6 +261,12 @@ export async function createWorld(canvas) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.05, 10, 32), std(0x252a28));
       ring.position.set(x, y, 0.15);
       wheel.add(plate, ring);
+      reg(plate, { attr: 'dial', kind: 'hole', n });
+      dial.plates.push(plate);
+      dial.rings.push(ring);
+      const lab = mkLabel('num');
+      lab.textContent = String(n === 10 ? 0 : n);
+      dial.labels.push({ el: lab, mesh: plate, attr: 'dial' });
     }
     dial.wheel = wheel;
     const core = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.32, 56), std(GREEN, { roughness: 0.4 }));
@@ -262,26 +287,60 @@ export async function createWorld(canvas) {
       const a = (-20 - i * 3.6) * DEG;
       arc.push(new THREE.Vector3(Math.cos(a) * 2.42, Math.sin(a) * 2.42, 0.34));
     }
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 24, 0.11, 10, false), metal(0xa9acaa)));
+    const stop = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 24, 0.11, 10, false), metal(0xa9acaa));
+    g.add(stop);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), metal(0xa9acaa));
     cap.position.copy(arc[arc.length - 1]);
     g.add(cap);
     addAttraction('dial', g, new THREE.Vector3(0, 0, 0), { tiltX: -0.16, radius: 3.0 });
   })();
 
+  function dialSetPosts(arr) {
+    dial.posts = arr.slice(0, 10);
+    dial.plates.forEach((pl, i) => {
+      const on = !!dial.posts[i];
+      pl.userData.active = on;
+      pl.material.color.set(on ? 0xffffff : 0xcfd2cf);
+      dial.rings[i].material.color.set(on ? 0x252a28 : 0xb4b7b3);
+    });
+  }
+  const dialCenter = () => attractions.dial.group.getWorldPosition(new THREE.Vector3());
+  function screenOf(v) {
+    const p = v.clone().project(camera);
+    return { x: (p.x * 0.5 + 0.5) * W, y: (-p.y * 0.5 + 0.5) * H };
+  }
+  const dialAngle = (x, y) => {
+    const c = screenOf(dialCenter());
+    return (Math.atan2(c.y - y, x - c.x) * 180) / Math.PI;
+  };
+  function dialFinish(n) {
+    const need = needOf(n);
+    dial.busy = true;
+    world.pulse();
+    tween((need / 360) * 1100 + 260, (v) => (dial.rot = v), {
+      from: dial.rot, to: 0, easing: (k) => k,
+      done() { dial.busy = false; world.handlers.open?.(dial.posts[n - 1]); },
+    });
+  }
+  function dialAuto(n) {
+    dial.busy = true;
+    const need = needOf(n);
+    tween(Math.max(420, need * 3.4), (v) => (dial.rot = v), { from: dial.rot, to: need, done() { dial.busy = false; dialFinish(n); } });
+  }
+
   // ───────────── 슬롯머신 ─────────────
-  const slot = { reels: [], busy: false, lever: null, next: 4 };
+  const slot = { reels: [], items: [[], [], []], posts: [], busy: false, lever: null, leverMeshes: [] };
   const SEG = 8, SEGA = (Math.PI * 2) / SEG;
   function reelTexture(items) {
     const cv = document.createElement('canvas');
     cv.width = 1024; cv.height = 256;
     const x = cv.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, 1024, 256);
-    items.forEach((on, j) => {
+    items.forEach((p, j) => {
       const cx = j * 128 + 64, cy = 128;
       if (j > 0) { x.fillStyle = '#e4e4e4'; x.fillRect(j * 128 - 1, 0, 2, 256); }
-      if (on) {
-        x.fillStyle = j % 2 ? '#ff4f9a' : '#1fd17f';
+      if (p) {
+        x.fillStyle = j % 2 ? '#ff4d9d' : '#16c47f';
         x.beginPath();
         x.moveTo(cx, cy + 46);
         x.bezierCurveTo(cx - 70, cy - 6, cx - 38, cy - 54, cx, cy - 22);
@@ -326,7 +385,7 @@ export async function createWorld(canvas) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.78, 40), mat);
       pivot.add(m);
       g.add(pivot);
-      slot.reels.push({ mesh: m, mat });
+      slot.reels.push({ mesh: m, mat, spin: 0 });
       const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 20), std(i % 2 ? PINK : GREEN));
       btn.rotation.x = Math.PI / 2;
       btn.position.set((i - 1) * 0.88, -0.78, 0.88);
@@ -343,35 +402,47 @@ export async function createWorld(canvas) {
     knob.position.y = 1.65;
     lv.add(rod, knob);
     g.add(lv);
+    reg(rod, { attr: 'slot', kind: 'lever' });
+    reg(knob, { attr: 'slot', kind: 'lever' });
     slot.lever = lv;
     addAttraction('slot', g, new THREE.Vector3(11, 0, -4), { tiltX: -0.1, radius: 3.0, lookY: 0.3 });
   })();
+
   function slotRoll() {
-    slot.reels.forEach((r) => {
-      r.mat.map?.dispose();
-      r.mat.map = reelTexture(Array.from({ length: SEG }, () => Math.random() < 0.78));
-      r.mat.needsUpdate = true;
-    });
+    for (let i = 0; i < 3; i++) {
+      const pool = slot.posts;
+      slot.items[i] = Array.from({ length: SEG }, () => (pool.length ? pool[Math.floor(Math.random() * pool.length)] : null));
+      slot.reels[i].mat.map?.dispose();
+      slot.reels[i].mat.map = reelTexture(slot.items[i]);
+      slot.reels[i].mat.needsUpdate = true;
+    }
   }
-  slotRoll();
-  function slotSpin() {
+  function pullSlot() {
     if (slot.busy) return;
     slot.busy = true;
-    tween(380, (v) => (slot.lever.rotation.x = v), { from: 0, to: 1.25, easing: (k) => Math.sin(k * Math.PI) });
+    world.handlers.slot?.(null);
+    world.pulse();
+    tween(380, (v) => (slot.lever.rotation.x = v), { from: 0, to: 1.25, easing: (k) => Math.sin(k * Math.PI), });
     slotRoll();
     let done = 0;
+    const results = [];
     slot.reels.forEach((r, i) => {
       const pick = Math.floor(Math.random() * SEG);
+      results[i] = slot.items[i][pick];
+      const start = r.mesh.rotation.y;
       const target = -(pick + 0.5) * SEGA - Math.PI * 2 * (4 + i * 2);
+      const from = start % (Math.PI * 2);
       tween(1500 + i * 650, (v) => (r.mesh.rotation.y = v), {
-        from: r.mesh.rotation.y % (Math.PI * 2), to: target, easing: (k) => 1 - Math.pow(1 - k, 3),
-        done() { if (++done === 3) slot.busy = false; },
+        from, to: target, easing: (k) => 1 - Math.pow(1 - k, 3),
+        done() { if (++done === 3) { slot.busy = false; world.handlers.slot?.(results); } },
       });
     });
   }
+  world.pullSlot = pullSlot;
 
-  // ───────────── 접힌 지도 ─────────────
-  const map = { pinGroup: null };
+  // ───────────── 접힌 지도 (길 표시 없음, 핀만) ─────────────
+  const map = { posts: [], pinGroup: null, labels: [], pins: [] };
+  const MAPPOS = new THREE.Vector3(-11, 0, -4);
   const foldZ = (x) => 0.435 * Math.cos((Math.PI * (x + 2.7)) / 1.8);
   (function buildMap() {
     const g = new THREE.Group();
@@ -395,42 +466,80 @@ export async function createWorld(canvas) {
     });
     map.pinGroup = new THREE.Group();
     g.add(map.pinGroup);
-    for (let i = 0; i < 6; i++) {
-      const col = i % 2, row = Math.floor(i / 2);
-      const px = col ? 1.15 : -1.15, py = 1.85 - row * 1.2;
-      const z = foldZ(px) + 0.02;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), std(0x333838));
-      stem.position.set(px, py, z + 0.28);
-      stem.rotation.x = Math.PI / 2;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), std(i % 3 === 1 ? PINK : GREEN, { roughness: 0.35 }));
-      head.position.set(px, py, z + 0.6);
-      map.pinGroup.add(stem, head);
-    }
-    addAttraction('map', g, new THREE.Vector3(-11, 0, -4), { tiltX: -0.12, radius: 3.3 });
+    addAttraction('map', g, MAPPOS, { tiltX: -0.12, radius: 3.3 });
   })();
+  function mapSetPosts(arr) {
+    map.posts = arr.slice(0, 8);
+    map.pins.forEach((m) => { const i = interactive.indexOf(m); if (i >= 0) interactive.splice(i, 1); });
+    map.pins = [];
+    map.pinGroup.clear();
+    map.labels.forEach((l) => l.el.remove());
+    map.labels = [];
+    map.posts.forEach((p, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const x = col ? 1.15 : -1.15, y = 1.85 - row * 1.2 + (col ? 0 : 0);
+      const z = foldZ(x) + 0.02;
+      const c = accentOf(p);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), std(0x333838));
+      stem.position.set(x, y, z + 0.28);
+      stem.rotation.x = Math.PI / 2;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), std(c, { roughness: 0.35 }));
+      head.position.set(x, y, z + 0.6);
+      map.pinGroup.add(stem, head);
+      reg(head, { attr: 'map', kind: 'pin', post: p });
+      reg(stem, { attr: 'map', kind: 'pin', post: p });
+      map.pins.push(head, stem);
+      const el = mkLabel('pin');
+      el.textContent = `${String(i + 1).padStart(2, '0')} ${clip(p.title, 14)}`;
+      el.style.setProperty('--c', '#' + c.getHexString());
+      map.labels.push({ el, mesh: head, attr: 'map', dx: 18 });
+    });
+  }
 
   // ───────────── 메모 링 ─────────────
-  const ring = { group: null };
+  const ring = { group: null, notes: [], posts: [], vel: 0, labels: [], drag: null };
   (function buildRing() {
     const g = new THREE.Group();
     ring.group = g;
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const n = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 0.06), std(pastel(i % 2 ? PINK : GREEN), { roughness: 0.8 }));
+      const n = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 0.06), std(0xf1f1ef, { roughness: 0.8 }));
       n.position.set(Math.sin(a) * 3.7, 0, Math.cos(a) * 3.7);
       n.rotation.y = a;
       g.add(n);
+      reg(n, { attr: 'ring', kind: 'note', idx: i });
+      ring.notes.push(n);
+      const el = mkLabel('note');
+      ring.labels.push({ el, mesh: n, attr: 'ring', ring: true });
     }
     addAttraction('ring', g, new THREE.Vector3(0, 5.8, -15), { radius: 4.6 });
   })();
+  function ringSetPosts(arr) {
+    ring.posts = arr.slice(0, 12);
+    ring.notes.forEach((n, i) => {
+      const p = ring.posts[i];
+      n.userData.active = !!p;
+      n.userData.post = p || null;
+      n.material.color.copy(p ? pastel(accentOf(p)) : new THREE.Color(0xeeeeec));
+      ring.labels[i].el.textContent = p ? clip(p.title, 12) : '';
+    });
+  }
+
+  // ───────────── 데이터 ─────────────
+  world.setData = (kind, arr) => {
+    arr = arr || [];
+    if (kind === 'dial') dialSetPosts(arr);
+    else if (kind === 'map') mapSetPosts(arr);
+    else if (kind === 'ring') ringSetPosts(arr);
+    else if (kind === 'slot') { slot.posts = arr.slice(0, 60); slotRoll(); }
+  };
+  slotRoll();
 
   // ───────────── 카메라 포커스 ─────────────
   let focusName = 'away', focusOpts = {};
-  const camPos = new THREE.Vector3(0, 7, 44), camLook = new THREE.Vector3(0, 0, -4);
+  let camPos = new THREE.Vector3(0, 7, 44), camLook = new THREE.Vector3(0, 0, -4);
   function focusTarget() {
     const a = attractions[focusName];
-    // 홈: 멀리서 본 와이드 샷 — 오브젝트들이 가장자리에 작게 놓여 앞의 히어로·타임라인을 가리지 않아요
-    if (focusName === 'home') return { pos: new THREE.Vector3(0, 4.5, 40), look: new THREE.Vector3(0, 1, -5) };
     if (!a) return { pos: new THREE.Vector3(0, 3, 27), look: new THREE.Vector3(0, 0.5, -4) };
     const vf = camera.fov * DEG;
     const fit = Math.max(a.radius / Math.tan(vf / 2), a.radius / (Math.tan(vf / 2) * Math.max(0.35, camera.aspect))) * 1.7;
@@ -441,34 +550,126 @@ export async function createWorld(canvas) {
       look: new THREE.Vector3(p.x - side, p.y - 0.15 - a.radius * 0.1 + a.lookY, p.z),
     };
   }
-  world.focus = (name, opts = {}) => { focusName = name; focusOpts = opts; };
-
-  // ───────────── 테마 / 표시 방식 ─────────────
-  world.setTheme = (t) => {
-    const dark = t === 'dark';
-    const c = dark ? 0x0b1110 : 0xffffff;
-    scene.background.set(c);
-    scene.fog.color.set(c);
-    gridMat.color.set(dark ? 0x17201d : 0xf0f0f0);
-    uniforms.uDark.value = dark ? 1 : 0;
+  world.focus = (name, opts = {}) => {
+    focusName = name;
+    focusOpts = opts;
+    world.handlers.hover?.(null);
+    dial.drag = null; ring.drag = null;
   };
-  world.setAscii = (on) => { world.ascii = !!on; };
-  let pulseT = 0;
-  world.pulse = () => { pulseT = 1; };
 
-  // ───────────── 포인터(배경이라 시차만) ─────────────
+  // ───────────── 포인터 ─────────────
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
-  window.addEventListener('pointermove', (e) => { mouse.x = (e.clientX / W) * 2 - 1; mouse.y = -((e.clientY / H) * 2 - 1); }, { passive: true });
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function pick(x, y) {
+    ndc.set((x / W) * 2 - 1, -(y / H) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const list = interactive.filter((o) => o.userData.attr === focusName && o.userData.active !== false);
+    return ray.intersectObjects(list, false)[0]?.object || null;
+  }
+  const openPost = (p) => { if (!p) return; world.pulse(); world.handlers.open?.(p); };
+  world.down = (x, y) => {
+    const o = pick(x, y);
+    if (focusName === 'dial') {
+      if (o?.userData.kind === 'hole' && !dial.busy && dial.posts[o.userData.n - 1]) {
+        const n = o.userData.n;
+        dial.drag = { n, need: needOf(n), last: dialAngle(x, y), x, y, moved: 0 };
+        return true;
+      }
+    } else if (focusName === 'slot') {
+      if (o?.userData.kind === 'lever') { pullSlot(); return true; }
+    } else if (focusName === 'map') {
+      if (o?.userData.kind === 'pin') { ring.drag = { kind: 'pin', post: o.userData.post, x, y, moved: 0 }; return true; }
+    } else if (focusName === 'ring') {
+      ring.drag = { kind: 'ring', x, last: x, moved: 0, post: o?.userData.post || null };
+      return true;
+    }
+    return false;
+  };
+  world.move = (x, y) => {
+    mouse.x = (x / W) * 2 - 1; mouse.y = -((y / H) * 2 - 1);
+    if (dial.drag) {
+      const d = dial.drag;
+      d.moved = Math.max(d.moved, Math.hypot(x - d.x, y - d.y));
+      const a = dialAngle(x, y);
+      const delta = normDeg(d.last - a);
+      d.last = a;
+      dial.rot = clamp(dial.rot + delta, 0, d.need);
+      return 'grabbing';
+    }
+    if (ring.drag) {
+      const d = ring.drag;
+      d.moved = Math.max(d.moved, Math.abs(x - d.x), Math.abs(y - d.y));
+      if (d.kind === 'ring') { ring.vel = (x - d.last) * 0.012; ring.group.rotation.y += ring.vel; d.last = x; }
+      return 'grabbing';
+    }
+    const o = pick(x, y);
+    let cur = '';
+    let info = null;
+    if (o) {
+      const k = o.userData.kind;
+      if (k === 'hole') { const p = dial.posts[o.userData.n - 1]; if (p) { cur = 'grab'; info = p; } }
+      else if (k === 'lever') cur = 'pointer';
+      else if (k === 'pin' || k === 'note') { cur = 'pointer'; info = o.userData.post; }
+    } else if (focusName === 'ring') cur = 'grab';
+    world.handlers.hover?.(info ? { post: info, x, y } : null);
+    return cur;
+  };
+  world.up = (x, y) => {
+    if (dial.drag) {
+      const d = dial.drag;
+      dial.drag = null;
+      if (d.moved < 6) return dialAuto(d.n);
+      if (dial.rot >= d.need - 10) return dialFinish(d.n);
+      dial.busy = true;
+      tween(260 + dial.rot * 2, (v) => (dial.rot = v), { from: dial.rot, to: 0, easing: (k) => k, done() { dial.busy = false; } });
+      return;
+    }
+    if (ring.drag) {
+      const d = ring.drag;
+      ring.drag = null;
+      if (d.moved < 6 && d.post) openPost(d.post);
+    }
+  };
+  world.leave = () => { world.handlers.hover?.(null); };
+  world.pulse = () => { pulseT = 1; };
+  let pulseT = 0;
+
+  world.setAscii = (on) => { world.ascii = !!on; };
+
+  // ───────────── 라벨 ─────────────
+  const wp = new THREE.Vector3();
+  const camDir = new THREE.Vector3();
+  function updateLabels() {
+    const all = [...dial.labels, ...map.labels, ...ring.labels];
+    for (const l of all) {
+      const show = l.attr === focusName;
+      if (!show) { if (l.shown) { l.el.style.opacity = 0; l.shown = false; } continue; }
+      l.mesh.getWorldPosition(wp);
+      let vis = 1;
+      if (l.ring) {
+        const n = new THREE.Vector3(0, 0, 1).applyQuaternion(l.mesh.getWorldQuaternion(new THREE.Quaternion()));
+        camDir.copy(camera.position).sub(wp).normalize();
+        vis = clamp((n.dot(camDir) - 0.45) * 3, 0, 1);
+        if (!ring.posts[ring.notes.indexOf(l.mesh)]) vis = 0;
+      }
+      if (l.attr === 'dial' && !dial.posts[dial.plates.indexOf(l.mesh)]) vis = 0.25;
+      const s = screenOf(wp);
+      l.el.style.opacity = vis;
+      l.el.style.transform = `translate(${(s.x + (l.dx || 0)).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(${l.dx ? '0' : '-50%'}, -50%)`;
+      l.shown = true;
+    }
+  }
 
   // ───────────── 루프 ─────────────
   let t = 0, last = performance.now();
-  const reduce = prefersReducedMotion();
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const amp = reduce ? 0.3 : 1;
+  const flap = new THREE.Vector3();
 
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
-    if (now - last < 22) return; // 약 45fps 상한 — 배경이라 충분해요
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     t += dt;
@@ -492,15 +693,19 @@ export async function createWorld(canvas) {
       const f = a.name === focusName;
       a.group.position.y = a.base.y + Math.sin(t * 0.8 + a.phase) * 0.17 * amp;
       a.group.rotation.x = a.tiltX + (f ? -mouse.sy * 0.1 : 0) * amp;
-      if (a.name !== 'ring') a.group.rotation.y = Math.sin(t * 0.45 + a.phase) * 0.1 * amp + (f ? mouse.sx * 0.2 * amp : 0);
-      a.group.scale.setScalar(1 + (f || focusName === 'away' ? pulseT * 0.06 : 0));
+      const ry = Math.sin(t * 0.45 + a.phase) * 0.1 * amp + (f ? mouse.sx * 0.2 * amp : 0);
+      if (a.name !== 'ring') a.group.rotation.y = ry;
+      a.group.scale.setScalar(1 + (f ? pulseT * 0.06 : 0));
     }
 
-    dial.wheel.rotation.z = -(0.5 + 0.5 * Math.sin(t * 0.6)) * 0.9 * amp; // 손가락 대고 돌렸다 놓는 듯
+    dial.wheel.rotation.z = -dial.rot * DEG;
     dial.swirl.rotation.z = t * 0.5;
-    ring.group.rotation.y += dt * 0.16 * amp;
-    if (!slot.busy) slot.reels.forEach((r) => { r.mesh.rotation.y += Math.sin(t + r.mesh.id) * 0.0008; });
-    if (!reduce) { slot.next -= dt; if (slot.next < 0 && !slot.busy) { slot.next = 8 + Math.random() * 5; slotSpin(); } }
+
+    if (!ring.drag || ring.drag.kind !== 'ring') {
+      ring.vel = damp(ring.vel, 0, 1.6, dt);
+      ring.group.rotation.y += ring.vel + dt * 0.16 * amp;
+    }
+    slot.reels.forEach((r) => { if (!slot.busy) r.mesh.rotation.y += Math.sin(t + r.mesh.id) * 0.0008; });
     map.pinGroup.children.forEach((c, i) => { if (c.geometry.type === 'SphereGeometry') c.scale.setScalar(1 + Math.sin(t * 2 + i) * 0.06 * amp); });
 
     cranes.forEach((c) => {
@@ -539,6 +744,7 @@ export async function createWorld(canvas) {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     }
+    updateLabels();
   }
 
   let rz;
