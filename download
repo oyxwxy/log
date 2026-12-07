@@ -1,8 +1,0 @@
-node_modules/
-functions/node_modules/
-functions/template.html
-.firebase/
-.firebaserc
-firebase-debug.log
-*.local
-.DS_Store
