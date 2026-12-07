@@ -19,9 +19,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if true;
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName', 'role', 'invitedByCode', 'inviteCode', 'createdAt', 'bio', 'avatar'])
-        && str(request.resource.data.get('bio', ''), 0, 160)
-        && str(request.resource.data.get('avatar', ''), 0, 600)
+        && request.resource.data.keys().hasOnly(['displayName', 'role', 'invitedByCode', 'inviteCode', 'createdAt'])
         && request.resource.data.role == 'member'
         && str(request.resource.data.displayName, 1, 24)
         && request.resource.data.createdAt == request.time
@@ -29,10 +27,11 @@ service cloud.firestore {
         && getAfter(invitePath(request.resource.data.inviteCode)).data.ownerUid == uid;
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio', 'avatar'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio', 'accent', 'avatar'])
             && str(request.resource.data.displayName, 1, 24)
-            && str(request.resource.data.get('bio', ''), 0, 160)
-            && str(request.resource.data.get('avatar', ''), 0, 600));
+            && (!('bio' in request.resource.data) || str(request.resource.data.bio, 0, 160))
+            && (!('accent' in request.resource.data) || (request.resource.data.accent is string && request.resource.data.accent.matches('^#[0-9a-fA-F]{6}$')))
+            && (!('avatar' in request.resource.data) || (request.resource.data.avatar is string && request.resource.data.avatar.size() <= 600)));
       allow delete: if isAdmin();
     }
 
@@ -51,14 +50,19 @@ service cloud.firestore {
 
     // ───────── posts ─────────
     function validPost(d) {
-      return d.keys().hasOnly(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName', 'accent', 'createdAt', 'updatedAt'])
-        && d.keys().hasAll(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
+                               'ogTitle', 'ogDesc', 'ogImage', 'accent', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
+                            'ogTitle', 'ogDesc', 'ogImage', 'createdAt', 'updatedAt'])
         && str(d.title, 1, 120)
         && str(d.body, 0, 60000)
         && d.skin in ['sticky', 'paper', 'dial', 'map', 'slot', 'terminal']
         && d.visibility in ['public', 'unlisted', 'private']
         && str(d.authorName, 1, 24)
-        && (!('accent' in d) || d.accent == '' || d.accent.matches('^#[0-9a-fA-F]{6}$'));
+        && str(d.ogTitle, 0, 120)
+        && str(d.ogDesc, 0, 300)
+        && str(d.ogImage, 0, 600)
+        && (!('accent' in d) || (d.accent is string && d.accent.matches('^#[0-9a-fA-F]{6}$')));
     }
 
     match /posts/{postId} {

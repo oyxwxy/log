@@ -241,77 +241,86 @@ export function mdLite(src) {
 
 // ───────────── image helpers ─────────────
 async function loadBitmap(file) {
-  if (window.createImageBitmap) {
-    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* 아래 폴백 */ }
-  }
+  if (window.createImageBitmap) return createImageBitmap(file);
   return new Promise((res, rej) => {
-    const img = new Image(); // 브라우저가 EXIF 회전을 반영해서 그림
+    const img = new Image();
     img.onload = () => res(img);
     img.onerror = rej;
     img.src = URL.createObjectURL(file);
   });
 }
 
-/** GIF: 주석/응용/텍스트 확장 블록 제거 (그래픽 제어·NETSCAPE 반복 정보만 유지) */
-async function stripGif(file) {
+/** 업로드 전 긴 변을 max px로 줄입니다. gif/svg는 그대로. */
+// 모든 업로드 이미지는 캔버스로 다시 그려서 내보내므로 EXIF(위치·기기·촬영시각)·ICC·XMP 같은 메타데이터가 남지 않습니다.
+// (EXIF 회전값은 그림에 먼저 반영됩니다.) GIF는 움직임을 지키려고 프레임은 그대로 두고 메타데이터 블록만 걸러냅니다.
+async function sanitizeGif(file) {
   const b = new Uint8Array(await file.arrayBuffer());
-  if (b[0] !== 0x47 || b[1] !== 0x49 || b[2] !== 0x46) throw new Error('GIF 형식 오류');
-  const out = [];
-  const push = (from, to) => { for (let k = from; k < to; k++) out.push(b[k]); };
-  const skipSub = (p) => { while (p < b.length && b[p] !== 0) p += b[p] + 1; return p + 1; };
-  let end = 13;
-  if (b[10] & 0x80) end += 3 * (1 << ((b[10] & 7) + 1));
-  push(0, end);
-  let i = end;
-  while (i < b.length) {
-    const t = b[i];
-    if (t === 0x3b) { out.push(0x3b); break; }
+  if (String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') throw new Error('올바른 GIF가 아니에요.');
+  const parts = [];
+  const take = (i, j) => parts.push(b.subarray(i, j));
+  let p = 0;
+  take(0, 6); p = 6;
+  const flags = b[p + 4];
+  take(p, p + 7); p += 7;
+  if (flags & 0x80) { const n = 3 * (1 << ((flags & 7) + 1)); take(p, p + n); p += n; }
+  while (p < b.length) {
+    const t = b[p];
+    if (t === 0x3b) { parts.push(new Uint8Array([0x3b])); break; }
+    if (t === 0x2c) {
+      const f = b[p + 9];
+      let len = 10;
+      if (f & 0x80) len += 3 * (1 << ((f & 7) + 1));
+      take(p, p + len); p += len;
+      take(p, p + 1); p += 1;
+      while (b[p] !== 0) { const n = b[p]; take(p, p + n + 1); p += n + 1; }
+      take(p, p + 1); p += 1;
+      continue;
+    }
     if (t === 0x21) {
-      const label = b[i + 1];
-      const next = skipSub(i + 2);
-      let keep = label === 0xf9;
-      if (label === 0xff) keep = String.fromCharCode(...b.slice(i + 3, i + 14)) === 'NETSCAPE2.0';
-      if (keep) push(i, next);
-      i = next;
-    } else if (t === 0x2c) {
-      let p = i + 10;
-      if (b[i + 9] & 0x80) p += 3 * (1 << ((b[i + 9] & 7) + 1));
-      p = skipSub(p + 1);
-      push(i, p);
-      i = p;
-    } else break;
+      const label = b[p + 1];
+      let q = p + 2;
+      while (b[q] !== 0) q += b[q] + 1;
+      q += 1;
+      const netscape = label === 0xff && String.fromCharCode(...b.subarray(p + 3, p + 14)) === 'NETSCAPE2.0';
+      if (label === 0xf9 || netscape) take(p, q);
+      p = q;
+      continue;
+    }
+    break;
   }
-  return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+  return new Blob(parts, { type: 'image/gif' });
 }
 
-/**
- * 업로드 전 이미지 정리 — EXIF·GPS·ICC·주석 등 메타데이터 전부 제거.
- * 캔버스로 다시 그려서 저장하므로 원본 파일의 부가 정보가 남지 않음 (회전 정보는 픽셀에 반영).
- * square > 0 이면 정사각 중앙 크롭(프로필용). SVG는 거부.
- */
-export async function cleanImage(file, { max = 1600, quality = 0.9, square = 0 } = {}) {
-  if (!/^image\//.test(file.type)) throw new Error('이미지 파일 아님');
-  if (/svg/.test(file.type)) throw new Error('SVG 불가');
-  if (file.type === 'image/gif' && !square) return stripGif(file);
-  const bmp = await loadBitmap(file);
-  let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height, ow, oh;
-  if (square) {
-    const m = Math.min(sw, sh);
-    sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m;
-    ow = oh = Math.min(square, m);
-  } else {
-    const k = Math.min(1, max / Math.max(sw, sh));
-    ow = Math.round(sw * k); oh = Math.round(sh * k);
-  }
+async function bitmapToBlob(bmp, w, hgt, sx, sy, sw, sh, file, quality) {
   const cv = document.createElement('canvas');
-  cv.width = ow; cv.height = oh;
-  cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, ow, oh);
-  const blob = await new Promise((r) => cv.toBlob(r, 'image/webp', quality));
-  if (!blob) throw new Error('이미지 변환 실패');
+  cv.width = w; cv.height = hgt;
+  const g = cv.getContext('2d');
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, hgt);
+  const type = file.type === 'image/png' || file.type === 'image/svg+xml' ? 'image/png' : 'image/webp';
+  const blob = await new Promise((r) => cv.toBlob(r, type, quality));
+  if (!blob) throw new Error('이미지를 처리하지 못했어요.');
   return blob;
 }
 
-/** 이미지 → ASCII 문자열 */
+export async function resizeImage(file, max = 1600, quality = 0.88) {
+  if (file.type === 'image/gif') return sanitizeGif(file);
+  const bmp = await loadBitmap(file);
+  const w = bmp.width, hgt = bmp.height;
+  if (!w || !hgt) throw new Error('이미지 크기를 읽지 못했어요.');
+  const k = Math.min(1, max / Math.max(w, hgt));
+  return bitmapToBlob(bmp, Math.round(w * k), Math.round(hgt * k), 0, 0, w, hgt, file, quality);
+}
+
+/** 프로필 사진: 가운데를 정사각형으로 잘라 size×size 로 (메타데이터 제거 포함) */
+export async function squareImage(file, size = 384) {
+  if (file.type === 'image/gif') return sanitizeGif(file);
+  const bmp = await loadBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  if (!side) throw new Error('이미지 크기를 읽지 못했어요.');
+  const out = Math.min(size, side);
+  return bitmapToBlob(bmp, out, out, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, file, 0.9);
+}
+
 export async function imageToAscii(file, cols = 80, { invert = false, ramp = ' .:-=+*#%@' } = {}) {
   const bmp = await loadBitmap(file);
   const rows = Math.max(1, Math.round((cols * bmp.height) / bmp.width / 2));

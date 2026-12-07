@@ -1,35 +1,18 @@
-// 글 형태(skin) — 에디터 선택지, 글 화면 스타일(.skin-<id>), 3D 월드에서 카메라가 향하는 오브젝트
+// 글 디자인(스킨) 목록 — 에디터의 선택 카드, 글 화면의 클래스, 배경 3D 모양을 한 곳에서 관리합니다.
+// 새 스킨을 추가하려면: 여기에 항목 추가 → css/skins.css 에 .skin-<id> 스타일 → firestore.rules 의 skin 목록에 id 추가.
 export const SKINS = [
-  { id: 'sticky',   name: 'MEMO',     ko: '메모',   world: 'ring' },
-  { id: 'paper',    name: 'PAPER',    ko: '종이',   world: 'ring' },
-  { id: 'dial',     name: 'DIAL',     ko: '다이얼', world: 'dial' },
-  { id: 'map',      name: 'MAP',      ko: '지도',   world: 'map' },
-  { id: 'slot',     name: 'SLOT',     ko: '슬롯',   world: 'slot' },
-  { id: 'terminal', name: 'TERMINAL', ko: '터미널', world: 'ring' },
+  { id: 'sticky',   name: '메모지',   desc: '노란 포스트잇 한 장',         shape: 'knot',   dark: false, glyph: '▭' },
+  { id: 'paper',    name: '종이학',   desc: '접힌 종이가 펼쳐지며 열림',     shape: 'ico',    dark: false, glyph: '✦' },
+  { id: 'dial',     name: '다이얼',   desc: '금속 다이얼 + 오려붙인 제목',   shape: 'rings',  dark: false, glyph: '◎' },
+  { id: 'map',      name: '지도',     desc: '접힌 지도 위의 경로',          shape: 'spiral', dark: false, glyph: '⌖' },
+  { id: 'slot',     name: '슬롯머신', desc: '레버 달린 기계 프레임',         shape: 'ico',    dark: false, glyph: '♥' },
+  { id: 'terminal', name: '터미널',   desc: '검은 화면, 고정폭 글꼴',        shape: 'knot',   dark: true,  glyph: '>_' },
 ];
+
 export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 
 export const VISIBILITY = [
-  { id: 'public',   name: '공개' },
-  { id: 'unlisted', name: '링크 공개' },
-  { id: 'private',  name: '비공개' },
+  { id: 'public',   name: '공개',      desc: '메인 목록에 보이고 링크로도 열림' },
+  { id: 'unlisted', name: '링크 공개', desc: '목록엔 안 보이고, 링크를 아는 사람만' },
+  { id: 'private',  name: '나만 보기', desc: '나(작성자)와 관리자만' },
 ];
-
-// 포인트 색: 기본은 초록·핑크
-export const GREEN = '#16c47f';
-export const PINK = '#ff4d9d';
-export const ACCENTS = [
-  { id: 'green', hex: GREEN },
-  { id: 'pink', hex: PINK },
-  { id: 'blue', hex: '#3d8bff' },
-  { id: 'violet', hex: '#8f6bff' },
-  { id: 'orange', hex: '#ff8a2b' },
-  { id: 'yellow', hex: '#f0c000' },
-];
-/** 글에 색이 없으면 id 기준으로 초록/핑크 */
-export function accentFor(post) {
-  if (post?.accent && /^#[0-9a-f]{6}$/i.test(post.accent)) return post.accent;
-  let x = 0;
-  for (const c of String(post?.id || 'x')) x = (x * 31 + c.charCodeAt(0)) >>> 0;
-  return x % 2 ? PINK : GREEN;
-}
