@@ -7,7 +7,7 @@ import {
   listInvites, createInvite, setInviteMax, inviteLeft, INVITE_MAX_ADMIN,
   listUsers, setUserRole, setCanInvite, listAllPosts, deletePost,
 } from './store.js';
-import { skinOf } from './skins.js';
+import { skinOf, visOf } from './skins.js';
 import { inviteRow } from './invite-ui.js';
 
 const TABS = [
@@ -218,7 +218,8 @@ export default async function adminView(ctx) {
       h('li', { class: 'post-row' },
         h('a', { href: `/p/${p.id}`, 'data-link': '', class: 'my-title' }, clip(p.title, 40)),
         h('span', { class: 'chip' }, p.authorName), h('span', { class: 'chip' }, skinOf(p.skin).name),
-        p.visibility !== 'public' ? h('span', { class: 'chip lock' }, p.visibility) : null,
+        p.visibility !== 'public' ? h('span', { class: 'chip lock' }, visOf(p.visibility).name) : null,
+        p.locked ? h('span', { class: 'chip lock' }, '🔒 비밀번호') : null,
         h('time', {}, formatDate(p.createdAt, false)),
         h('span', { class: 'grow' }),
         h('a', { class: 'link-btn', href: `/edit/${p.id}`, 'data-link': '' }, '수정'),

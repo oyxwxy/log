@@ -11,8 +11,12 @@ export const SKINS = [
 
 export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 
+// 공개 범위 — 목록(메인)에 보이는지, 누가 열 수 있는지.
+// 비밀번호(잠금)와 댓글 허용은 공개 범위와 별개의 토글이라 어떤 범위에도 같이 걸 수 있어요.
 export const VISIBILITY = [
-  { id: 'public',   name: '공개',      desc: '메인 목록에 보이고 링크로도 열림' },
+  { id: 'public',   name: '공개',      desc: '' },
+  { id: 'members',  name: '회원 공개', desc: '로그인한 회원에게만 보이고 열려요' },
   { id: 'unlisted', name: '링크 공개', desc: '목록엔 안 보이고, 링크를 아는 사람만' },
   { id: 'private',  name: '나만 보기', desc: '나(작성자)와 관리자만' },
 ];
+export const visOf = (id) => VISIBILITY.find((v) => v.id === id) || VISIBILITY[0];

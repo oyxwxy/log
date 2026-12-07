@@ -1,9 +1,16 @@
-// 글쓰기 / 수정 — 제목 · 본문(+도구) · 모양 · 공개 범위 · 포인트 색, 오른쪽은 실시간 미리보기
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage } from './util.js';
+// 글쓰기 / 수정 — 3단계
+//  1) 쓰기       : 제목 · 본문(+도구)만 보여요
+//  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
+//  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate } from './util.js';
 import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin } from './store.js';
-import { SKINS, VISIBILITY } from './skins.js';
+import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON } from './ascii-art.js';
+import { decoFor, prizeLine, openArticle } from './postlook.js';
+import { unlockText, rememberPw, knownPw, MIN_PW } from './lock.js';
+
+const STEPS = ['쓰기', '모양', '공개 · 색'];
 
 export default async function editor(ctx) {
   const { bg, navigate } = ctx;
@@ -26,148 +33,318 @@ export default async function editor(ctx) {
     }
   }
 
-  const state = {
-    skin: original?.skin || storage.get('loog.skin') || 'sticky',
-    visibility: original?.visibility || 'public',
-    accent: original?.accent || session.profile?.accent || storage.get('loog.accent') || '#1fd17f',
-  };
-  if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
+  const root = h('section', { class: 'editor' });
+  let cleanup = () => {};
 
-  // ── 입력 ──
-  const titleIn = h('input', { class: 'title-in', maxlength: 120, placeholder: '제목', value: original?.title || '', required: true });
-  const bodyIn = h('textarea', { class: 'body-in', rows: 14, placeholder: '로그를 적어 주세요…\n\n# 제목   **굵게**   > 인용   - 목록\n```ascii 로 감싸면 ASCII 그림이 그대로 보여요.' });
-  bodyIn.value = original?.body || '';
-
-  const insert = (text) => {
-    const a = bodyIn.selectionStart ?? bodyIn.value.length;
-    const b = bodyIn.selectionEnd ?? a;
-    bodyIn.value = bodyIn.value.slice(0, a) + text + bodyIn.value.slice(b);
-    bodyIn.focus();
-    bodyIn.selectionStart = bodyIn.selectionEnd = a + text.length;
-    drawPreview();
-  };
-  const wrapSel = (l, r = l) => {
-    const mid = bodyIn.value.slice(bodyIn.selectionStart, bodyIn.selectionEnd) || '텍스트';
-    insert(l + mid + r);
-  };
-
-  // ── 도구 모음 ──
-  const fileImg = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  fileImg.addEventListener('change', async () => {
-    const f = fileImg.files[0]; fileImg.value = '';
-    if (!f) return;
-    try {
-      toast('이미지 올리는 중… (위치·기기 정보는 지워져요)', 3000);
-      const url = await uploadImage(f);
-      insert(`\n![${f.name.replace(/\.[^.]+$/, '')}](${url})\n`);
-      toast('이미지를 넣었어요');
-    } catch (e) { console.error(e); toast('업로드 실패: ' + (e.message || ''), 4000); }
-  });
-
-  // ASCII 변환 — 너비는 슬라이더 대신 − / + 버튼
-  let asciiFile = null, cols = 80, invert = false;
-  const asciiOut = h('pre', { class: 'ascii-art ascii-preview' }, '이미지를 고르면 여기에 미리보기가 나와요.');
-  const colsLabel = h('span', { class: 'stepper-v' }, `${cols}열`);
-  const fileAscii = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  const renderAscii = debounce(async () => {
-    colsLabel.textContent = `${cols}열`;
-    if (!asciiFile) return;
-    try { asciiOut.textContent = await imageToAscii(asciiFile, cols, { invert }); } catch (e) { asciiOut.textContent = '이미지를 변환하지 못했어요.'; }
-  }, 100);
-  const step = (d) => { cols = Math.max(30, Math.min(140, cols + d)); renderAscii(); };
-  const invBtn = h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': 'false', onClick() { invert = !invert; invBtn.classList.toggle('on', invert); invBtn.setAttribute('aria-pressed', String(invert)); renderAscii(); } }, '밝기 반전');
-  fileAscii.addEventListener('change', () => { asciiFile = fileAscii.files[0] || null; fileAscii.value = ''; renderAscii(); });
-  const asciiPanel = h('div', { class: 'ascii-panel', hidden: true },
-    h('div', { class: 'row-l' },
-      h('button', { class: 'btn ghost', type: 'button', onClick() { fileAscii.click(); } }, '이미지 고르기'),
-      h('span', { class: 'stepper' },
-        h('button', { type: 'button', 'aria-label': '좁게', onClick() { step(-10); } }, '−'), colsLabel,
-        h('button', { type: 'button', 'aria-label': '넓게', onClick() { step(10); } }, '+')),
-      invBtn,
-      h('button', { class: 'btn', type: 'button', onClick() {
-        const t = asciiOut.textContent;
-        if (!asciiFile || !t) return toast('먼저 이미지를 골라 주세요.');
-        insert('\n```ascii\n' + t + '\n```\n');
-        asciiPanel.hidden = true;
-      } }, '본문에 넣기')),
-    asciiOut, fileAscii);
-
-  const tool = (label, title, fn) => h('button', { class: 'tool', type: 'button', title, 'aria-label': title, onClick: fn }, label);
-  const toolbar = h('div', { class: 'toolbar' },
-    tool('B', '굵게', () => wrapSel('**')), tool('i', '기울임', () => wrapSel('*')),
-    tool('H', '제목', () => insert('\n# ')), tool('“”', '인용', () => insert('\n> ')),
-    tool('•', '목록', () => insert('\n- ')), tool('↗', '링크', () => insert('[텍스트](https://)')),
-    h('span', { class: 'tool-sep' }),
-    tool('사진', '사진 올리기', () => fileImg.click()),
-    tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
-    fileImg);
-
-  // ── 옵션: 모양 · 공개 범위 · 포인트 색 ──
-  const skinGrid = h('div', { class: 'skin-grid', role: 'radiogroup', 'aria-label': '글 모양' });
-  const drawSkins = () => skinGrid.replaceChildren(...SKINS.map((k) =>
-    h('button', { type: 'button', class: 'skin-card' + (state.skin === k.id ? ' on' : ''), role: 'radio', 'aria-checked': String(state.skin === k.id),
-      onClick() { state.skin = k.id; drawSkins(); drawPreview(); } },
-      h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')),
-      h('b', {}, `${k.glyph} ${k.name}`), h('small', {}, k.desc))));
-  const visSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '공개 범위' });
-  const drawVis = () => visSeg.replaceChildren(...VISIBILITY.map((v) =>
-    h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', title: v.desc, role: 'radio', 'aria-checked': String(state.visibility === v.id),
-      onClick() { state.visibility = v.id; drawVis(); } }, v.name)));
-  const visDesc = () => VISIBILITY.find((v) => v.id === state.visibility)?.desc || '';
-  const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawPreview(); } });
-
-  // ── 미리보기 ──
-  const prevName = h('b', {}, session.profile?.displayName || '나');
-  const prevTitle = h('h3', {});
-  const prevBody = h('div', { class: 'md body' });
-  const prevIco = h('pre', { class: 'card-ico', 'aria-hidden': 'true' });
-  const prevBox = h('article', { class: 'card preview-card' }, prevIco, h('div', { class: 'card-main' }, h('div', { class: 'who' }, prevName, h('span', { class: 'when' }, '미리보기')), prevTitle, prevBody));
-  function drawPreview() {
-    prevBox.className = `card preview-card skin-${state.skin}`;
-    prevBox.style.setProperty('--acc', state.accent);
-    prevIco.textContent = ICON[state.skin].join('\n');
-    prevTitle.textContent = titleIn.value;
-    prevBody.innerHTML = mdLite(bodyIn.value) || '<p class="hint">여기에 글이 보여요.</p>';
-    drawVisNote();
+  // ── 비밀번호가 걸린 글을 고칠 때: 먼저 풀어야 본문을 볼 수 있어요 ──
+  function gate(msg) {
+    const pw = h('input', { type: 'password', class: 'pw-in', placeholder: '비밀번호', autocomplete: 'off', 'aria-label': '비밀번호', required: true });
+    const err = h('small', { class: 'pw-err' }, msg || '');
+    const btn = h('button', { class: 'btn', type: 'submit' }, '열기');
+    root.replaceChildren(
+      h('h1', { class: 'page-h' }, '로그 수정'),
+      h('form', {
+        class: 'panel-card lock-box',
+        async onSubmit(e) {
+          e.preventDefault();
+          if (!pw.value) return;
+          btn.disabled = true;
+          try {
+            const plain = await unlockText(original.body, original.enc, pw.value);
+            rememberPw(editId, pw.value);
+            start(plain, pw.value);
+          } catch (x) {
+            err.textContent = x?.code === 'app/bad-password' ? '비밀번호가 맞지 않아요.' : (x?.message || '열지 못했어요.');
+            pw.select(); btn.disabled = false;
+          }
+        },
+      },
+        h('div', { class: 'lock-ico', 'aria-hidden': 'true' }, '🔒'),
+        h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
+        h('p', { class: 'hint' }, '수정하려면 비밀번호를 먼저 입력해 주세요.'),
+        h('div', { class: 'row-c' }, pw, btn), err,
+        h('div', { class: 'row-c' }, h('a', { class: 'btn ghost', href: `/p/${editId}`, 'data-link': '' }, '취소'))));
+    setTimeout(() => pw.focus({ preventScroll: true }), 0);
   }
-  const visNote = h('small', { class: 'hint' });
-  const drawVisNote = () => { visNote.textContent = visDesc(); };
-  const dp = debounce(drawPreview, 120);
-  titleIn.addEventListener('input', dp);
-  bodyIn.addEventListener('input', dp);
 
-  // ── 저장 ──
-  const saveBtn = h('button', { class: 'btn big', type: 'submit' }, original ? '저장' : '올리기');
-  const form = h('form', {
-    class: 'ed-main',
-    async onSubmit(e) {
-      e.preventDefault();
+  if (original?.locked && original.enc) {
+    const pw = knownPw(editId);
+    if (pw) { try { start(await unlockText(original.body, original.enc, pw), pw); } catch (e) { gate(); } } else gate();
+  } else start(original?.body || '', '');
+
+  return { el: root, destroy() { cleanup(); } };
+
+  // ───────────────────────── 본체 ─────────────────────────
+  function start(initialBody, initialPw) {
+    const state = {
+      step: 1,
+      skin: original?.skin || storage.get('loog.skin') || 'sticky',
+      visibility: original?.visibility || 'public',
+      accent: original?.accent || session.profile?.accent || storage.get('loog.accent') || '#1fd17f',
+      lock: !!original?.locked,
+      password: initialPw, // 수정 중인 글의 기존 비밀번호(비워 두면 그대로 유지)
+      comments: !original?.noComments,
+    };
+    if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
+    if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
+
+    // ───── 1단계: 쓰기 ─────
+    const titleIn = h('input', { class: 'title-in', maxlength: 120, placeholder: '제목', value: original?.title || '', required: true });
+    const bodyIn = h('textarea', { class: 'body-in', rows: 14, maxlength: 60000, placeholder: '로그를 적어 주세요…\n\n# 제목   **굵게**   > 인용   - 목록\n```ascii 로 감싸면 ASCII 그림이 그대로 보여요.' });
+    bodyIn.value = initialBody;
+
+    const insert = (text) => {
+      const a = bodyIn.selectionStart ?? bodyIn.value.length;
+      const b = bodyIn.selectionEnd ?? a;
+      bodyIn.value = bodyIn.value.slice(0, a) + text + bodyIn.value.slice(b);
+      bodyIn.focus();
+      bodyIn.selectionStart = bodyIn.selectionEnd = a + text.length;
+    };
+    const wrapSel = (l, r = l) => {
+      const mid = bodyIn.value.slice(bodyIn.selectionStart, bodyIn.selectionEnd) || '텍스트';
+      insert(l + mid + r);
+    };
+
+    const fileImg = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    fileImg.addEventListener('change', async () => {
+      const f = fileImg.files[0]; fileImg.value = '';
+      if (!f) return;
+      try {
+        toast('이미지 올리는 중… (위치·기기 정보는 지워져요)', 3000);
+        const url = await uploadImage(f);
+        insert(`\n![${f.name.replace(/\.[^.]+$/, '')}](${url})\n`);
+        toast('이미지를 넣었어요');
+      } catch (e) { console.error(e); toast('업로드 실패: ' + (e.message || ''), 4000); }
+    });
+
+    // ASCII 변환 — 너비는 슬라이더 대신 − / + 버튼
+    let asciiFile = null, cols = 80, invert = false;
+    const asciiOut = h('pre', { class: 'ascii-art ascii-preview' }, '이미지를 고르면 여기에 미리보기가 나와요.');
+    const colsLabel = h('span', { class: 'stepper-v' }, `${cols}열`);
+    const fileAscii = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    const renderAscii = debounce(async () => {
+      colsLabel.textContent = `${cols}열`;
+      if (!asciiFile) return;
+      try { asciiOut.textContent = await imageToAscii(asciiFile, cols, { invert }); } catch (e) { asciiOut.textContent = '이미지를 변환하지 못했어요.'; }
+    }, 100);
+    const step = (d) => { cols = Math.max(30, Math.min(140, cols + d)); renderAscii(); };
+    const invBtn = h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': 'false', onClick() { invert = !invert; invBtn.classList.toggle('on', invert); invBtn.setAttribute('aria-pressed', String(invert)); renderAscii(); } }, '밝기 반전');
+    fileAscii.addEventListener('change', () => { asciiFile = fileAscii.files[0] || null; fileAscii.value = ''; renderAscii(); });
+    const asciiPanel = h('div', { class: 'ascii-panel', hidden: true },
+      h('div', { class: 'row-l' },
+        h('button', { class: 'btn ghost', type: 'button', onClick() { fileAscii.click(); } }, '이미지 고르기'),
+        h('span', { class: 'stepper' },
+          h('button', { type: 'button', 'aria-label': '좁게', onClick() { step(-10); } }, '−'), colsLabel,
+          h('button', { type: 'button', 'aria-label': '넓게', onClick() { step(10); } }, '+')),
+        invBtn,
+        h('button', { class: 'btn', type: 'button', onClick() {
+          const t = asciiOut.textContent;
+          if (!asciiFile || !t) return toast('먼저 이미지를 골라 주세요.');
+          insert('\n```ascii\n' + t + '\n```\n');
+          asciiPanel.hidden = true;
+        } }, '본문에 넣기')),
+      asciiOut, fileAscii);
+
+    const tool = (label, title, fn) => h('button', { class: 'tool', type: 'button', title, 'aria-label': title, onClick: fn }, label);
+    const toolbar = h('div', { class: 'toolbar' },
+      tool('B', '굵게', () => wrapSel('**')), tool('i', '기울임', () => wrapSel('*')),
+      tool('H', '제목', () => insert('\n# ')), tool('“”', '인용', () => insert('\n> ')),
+      tool('•', '목록', () => insert('\n- ')), tool('↗', '링크', () => insert('[텍스트](https://)')),
+      h('span', { class: 'tool-sep' }),
+      tool('사진', '사진 올리기', () => fileImg.click()),
+      tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
+      fileImg);
+
+    const nextFrom1 = h('button', { class: 'btn big', type: 'button', onClick() { go(2); } }, '다음 →');
+    const step1 = h('div', { class: 'step' },
+      h('section', { class: 'panel-card' }, titleIn, toolbar, asciiPanel, bodyIn),
+      h('div', { class: 'wiz-nav' },
+        h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'),
+        h('span', { class: 'grow' }), nextFrom1));
+
+    // ───── 2단계: 미리보기(전체 페이지) + 모양 팝업 ─────
+    const prevWrap = h('div', { class: 'post-wrap prev-wrap' });
+    const skinBtn = h('button', { class: 'btn', type: 'button', onClick() { openSkinPicker(); } });
+    const step2 = h('div', { class: 'step step-preview' },
+      h('div', { class: 'prev-bar' },
+        h('span', { class: 'prev-tag' }, '미리보기'),
+        h('span', { class: 'grow' }), skinBtn),
+      prevWrap,
+      h('div', { class: 'wiz-nav' },
+        h('button', { class: 'btn ghost', type: 'button', onClick() { go(1); } }, '← 글 고치기'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'btn big', type: 'button', onClick() { go(3); } }, '다음 →')));
+
+    function drawPreview(animate = false) {
+      const skin = skinOf(state.skin);
+      bg.setShape(skin.shape);
+      bg.setTheme(skin.dark ? 'dark' : 'light');
+      document.body.classList.toggle('dark-skin', !!skin.dark);
+      skinBtn.textContent = `${skin.glyph} 모양 고르기 · ${skin.name}`;
+      const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${state.accent}` },
+        ...decoFor(skin.id),
+        h('header', { class: 'post-head' },
+          h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
+          h('div', { class: 'meta' }, h('span', {}, session.profile?.displayName || '나'), h('time', {}, formatDate(new Date())))),
+        h('div', { class: 'post-body md', html: mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>' }));
+      if (skin.id === 'map') article.append(prizeLine());
+      prevWrap.replaceChildren(article);
+      if (animate) openArticle(article, skin.id); else article.classList.add('open');
+    }
+
+    // 모양 고르기 팝업
+    let pop = null;
+    const onPopKey = (e) => { if (e.key === 'Escape') closeSkinPicker(); };
+    function openSkinPicker() {
+      closeSkinPicker();
+      const grid = h('div', { class: 'skin-grid', role: 'radiogroup', 'aria-label': '글 모양' });
+      const draw = () => grid.replaceChildren(...SKINS.map((k) =>
+        h('button', { type: 'button', class: 'skin-card' + (state.skin === k.id ? ' on' : ''), role: 'radio', 'aria-checked': String(state.skin === k.id),
+          onClick() { state.skin = k.id; storage.set('loog.skin', k.id); draw(); drawPreview(true); } },
+          h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')),
+          h('b', {}, `${k.glyph} ${k.name}`), h('small', {}, k.desc))));
+      draw();
+      pop = h('div', { class: 'modal sheet', onPointerdown(e) { if (e.target === pop) closeSkinPicker(); } },
+        h('div', { class: 'modal-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '모양 고르기' },
+          h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, h('i', {}, '▭'), '모양 고르기'),
+            h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSkinPicker }, '✕')),
+          grid,
+          h('div', { class: 'row end', style: 'margin-top:.8rem' }, h('button', { class: 'btn', type: 'button', onClick: closeSkinPicker }, '이 모양으로'))));
+      document.body.append(pop);
+      document.body.classList.add('modal-open');
+      document.addEventListener('keydown', onPopKey);
+    }
+    function closeSkinPicker() {
+      pop?.remove(); pop = null;
+      document.body.classList.remove('modal-open');
+      document.removeEventListener('keydown', onPopKey);
+    }
+
+    // ───── 3단계: 공개 범위 · 비밀번호 · 댓글 · 포인트 색 ─────
+    const visSeg = h('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '공개 범위' });
+    const visNote = h('small', { class: 'hint vis-note' });
+    const drawVis = () => {
+      visSeg.replaceChildren(...VISIBILITY.map((v) =>
+        h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', title: v.desc, role: 'radio', 'aria-checked': String(state.visibility === v.id),
+          onClick() { state.visibility = v.id; drawVis(); drawCard(); } }, v.name)));
+      const d = visOf(state.visibility).desc;
+      visNote.textContent = d;
+      visNote.hidden = !d;
+    };
+
+    // 스위치 한 줄
+    const toggleRow = (title, desc, get, set) => {
+      const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': title });
+      const paint = () => { sw.classList.toggle('on', get()); sw.setAttribute('aria-checked', String(get())); };
+      sw.addEventListener('click', () => { set(!get()); paint(); });
+      paint();
+      return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title), h('small', {}, desc)), sw), paint };
+    };
+
+    const pwIn = h('input', { type: 'password', class: 'pw-in', autocomplete: 'new-password', maxlength: 64, 'aria-label': '글 비밀번호' });
+    const pwShow = h('button', { type: 'button', class: 'chip-btn', onClick() { const show = pwIn.type === 'password'; pwIn.type = show ? 'text' : 'password'; pwShow.textContent = show ? '숨기기' : '보기'; } }, '보기');
+    const pwBox = h('div', { class: 'pw-box' },
+      h('div', { class: 'row-l' }, pwIn, pwShow),
+      h('small', { class: 'hint' }, `${MIN_PW}자 이상. 본문이 이 비밀번호로 암호화돼서 저장돼요. 비밀번호를 잊으면 작성자도 관리자도 본문을 되살릴 수 없어요. 제목은 목록에 그대로 보여요.`));
+    const drawPw = () => {
+      pwBox.hidden = !state.lock;
+      pwIn.placeholder = original?.locked && state.password ? '비워 두면 지금 비밀번호 그대로' : '비밀번호';
+    };
+    const lockRow = toggleRow('🔒 비밀번호 걸기', '어떤 공개 범위든 같이 쓸 수 있어요', () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
+    const cmtRow = toggleRow('💬 댓글 · 반응 받기', '끄면 새 댓글과 반응을 남길 수 없어요', () => state.comments, (v) => { state.comments = v; });
+
+    const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawCard(); } });
+
+    // 목록 카드 미리보기(색·모양·잠금이 같이 보여요)
+    const cardName = h('b', {}, session.profile?.displayName || '나');
+    const cardTitle = h('h3', {});
+    const cardBody = h('div', { class: 'md body' });
+    const cardIco = h('pre', { class: 'card-ico', 'aria-hidden': 'true' });
+    const card = h('article', { class: 'card preview-card' }, cardIco,
+      h('div', { class: 'card-main' }, h('div', { class: 'who' }, cardName, h('span', { class: 'when' }, '목록 카드 미리보기')), cardTitle, cardBody));
+    function drawCard() {
+      card.className = `card preview-card skin-${state.skin}`;
+      card.style.setProperty('--acc', state.accent);
+      cardIco.textContent = ICON[state.skin].join('\n');
+      cardTitle.textContent = titleIn.value.trim();
+      cardBody.className = 'md body' + (bodyIn.value.length > 700 ? ' clip' : '');
+      cardBody.innerHTML = state.lock ? '<p class="hint">🔒 비밀번호가 걸린 글이에요</p>' : mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>';
+    }
+
+    const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');
+    const step3 = h('div', { class: 'step' },
+      h('section', { class: 'panel-card' },
+        h('h2', {}, '공개 범위'), visSeg, visNote,
+        h('div', { class: 'toggles' }, lockRow.el, pwBox, cmtRow.el)),
+      h('section', { class: 'panel-card' },
+        h('h2', {}, '포인트 색'), cp.el,
+        h('div', { class: 'card-prev' }, card)),
+      h('div', { class: 'wiz-nav' },
+        h('button', { class: 'btn ghost', type: 'button', onClick() { go(2); } }, '← 모양으로'),
+        h('span', { class: 'grow' }), saveBtn));
+
+    // ───── 저장 ─────
+    async function save() {
+      if (!titleIn.value.trim()) { go(1); titleIn.focus(); return toast('제목을 적어 주세요.'); }
+      let password = '';
+      if (state.lock) {
+        password = pwIn.value || state.password;
+        if (!password) return toast('비밀번호를 적어 주세요.');
+        if ([...password].length < MIN_PW) return toast(`비밀번호는 ${MIN_PW}자 이상이어야 해요.`);
+      }
       const data = {
         title: titleIn.value, body: bodyIn.value, skin: state.skin, visibility: state.visibility, accent: state.accent,
+        noComments: !state.comments, password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
-      if (!data.title.trim()) return toast('제목을 적어 주세요.');
       saveBtn.disabled = true;
       try {
-        if (original) { await updatePost(editId, original, data); toast('저장했어요'); navigate(`/p/${editId}`); }
-        else { const id = await createPost(data); toast('올렸어요'); navigate(`/p/${id}`); }
+        let id = editId;
+        if (original) { await updatePost(editId, original, data); toast('저장했어요'); }
+        else { id = await createPost(data); toast('올렸어요'); }
+        if (password) rememberPw(id, password);
+        navigate(`/p/${id}`);
       } catch (err) {
         console.error(err);
-        toast('저장하지 못했어요: ' + (err.code === 'permission-denied' ? '권한/규칙을 확인해 주세요' : err.message), 4200);
+        toast('저장하지 못했어요: ' + (err.code === 'permission-denied' ? '권한/규칙을 확인해 주세요 (firestore.rules 를 다시 게시해야 해요)' : err.message), 4600);
         saveBtn.disabled = false;
       }
-    },
-  },
-    h('section', { class: 'panel-card' }, h('h2', {}, '글'), titleIn, toolbar, asciiPanel, bodyIn),
-    h('section', { class: 'panel-card' },
-      h('h2', {}, '모양'), skinGrid,
-      h('div', { class: 'opt-row' }, h('div', {}, h('h2', {}, '공개 범위'), visSeg, visNote), h('div', {}, h('h2', {}, '포인트 색'), cp.el))),
-    h('div', { class: 'action-bar' },
-      h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'), saveBtn));
+    }
 
-  const root = h('section', { class: 'editor' },
-    h('h1', { class: 'page-h' }, original ? '로그 수정' : '새 로그'),
-    h('div', { class: 'editor-grid' }, form, h('aside', { class: 'ed-side' }, h('h2', { class: 'side-h' }, '미리보기'), prevBox)));
-  drawSkins(); drawVis(); drawPreview();
-  return { el: root };
+    // ───── 단계 이동 ─────
+    const stepEls = { 1: step1, 2: step2, 3: step3 };
+    const stage = h('div', { class: 'stage' });
+    const pills = h('ol', { class: 'wiz-steps' });
+    const drawPills = () => pills.replaceChildren(...STEPS.map((name, i) =>
+      h('li', { class: state.step === i + 1 ? 'on' : state.step > i + 1 ? 'done' : '' },
+        h('button', { type: 'button', onClick() { go(i + 1); }, 'aria-current': state.step === i + 1 ? 'step' : null }, h('i', {}, String(i + 1)), name))));
+    function go(n) {
+      if (n > 1 && !titleIn.value.trim()) { titleIn.focus(); return toast('제목을 먼저 적어 주세요.'); }
+      closeSkinPicker();
+      state.step = n;
+      drawPills();
+      stage.replaceChildren(stepEls[n]);
+      root.classList.toggle('wide', n === 2);
+      if (n === 2) drawPreview(true);
+      else {
+        bg.setShape('rings'); bg.setTheme('light');
+        document.body.classList.remove('dark-skin');
+      }
+      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); cmtRow.paint(); drawCard(); }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    root.replaceChildren(
+      h('h1', { class: 'page-h' }, original ? '로그 수정' : '새 로그'),
+      pills, stage);
+    drawPills();
+    stage.replaceChildren(step1);
+    setTimeout(() => (original ? bodyIn : titleIn).focus({ preventScroll: true }), 0);
+
+    cleanup = () => {
+      closeSkinPicker();
+      document.body.classList.remove('dark-skin');
+      bg.setTheme('light');
+    };
+  }
 }

@@ -28,6 +28,7 @@ import {
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { genId, genCode, resizeImage, squareImage } from './util.js';
+import { lockText } from './lock.js';
 
 // ───────────── session ─────────────
 export const session = { user: null, profile: null, ready: false };
@@ -188,16 +189,26 @@ export function listPosts(max = 120) {
     () => query(col, where('visibility', '==', 'public'), limit(max))
   );
 }
-export function subscribePosts(cb, onError, max = 120) {
+/** 공개 글 실시간 구독. withMembers=true(로그인한 회원)이면 '회원 공개' 글도 같이 받아 합쳐요. */
+export function subscribePosts(cb, onError, max = 120, withMembers = false) {
   const col = collection(db, 'posts');
-  const make = (ordered) => ordered
-    ? query(col, where('visibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(max))
-    : query(col, where('visibility', '==', 'public'), limit(max));
-  let unsub = onSnapshot(make(true), (s) => cb(s.docs.map(withId)), (e) => {
-    if (e?.code === 'failed-precondition') unsub = onSnapshot(make(false), (s) => cb(s.docs.map(withId).sort(byDateDesc)), onError);
-    else onError?.(e);
+  const kinds = withMembers ? ['public', 'members'] : ['public'];
+  const got = {};
+  const stops = [];
+  const push = () => cb(kinds.flatMap((k) => got[k] || []).sort(byDateDesc).slice(0, max));
+  kinds.forEach((k) => {
+    const make = (ordered) => ordered
+      ? query(col, where('visibility', '==', k), orderBy('createdAt', 'desc'), limit(max))
+      : query(col, where('visibility', '==', k), limit(max));
+    // 회원 공개 쪽 오류(예: 규칙을 아직 안 올림)는 공개 글 목록을 막지 않게 조용히 넘겨요.
+    const fail = (e) => { if (k === 'public') onError?.(e); else { console.warn('회원 공개 글을 불러오지 못했어요(규칙 배포 확인)', e); got[k] = []; push(); } };
+    let un = onSnapshot(make(true), (snap) => { got[k] = snap.docs.map(withId); push(); }, (e) => {
+      if (e?.code === 'failed-precondition') un = onSnapshot(make(false), (snap) => { got[k] = snap.docs.map(withId); push(); }, fail);
+      else fail(e);
+    });
+    stops.push(() => un());
   });
-  return () => unsub();
+  return () => stops.forEach((f) => f());
 }
 export function listMyPosts(uid) {
   const col = collection(db, 'posts');
@@ -221,16 +232,25 @@ const cleanPost = (d) => ({
   body: String(d.body || '').slice(0, 60000),
   skin: d.skin,
   visibility: d.visibility,
+  noComments: !!d.noComments,
   ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
   ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
   ogImage: String(d.ogImage || '').trim().slice(0, 600),
   ...(/^#[0-9a-fA-F]{6}$/.test(d.accent || '') ? { accent: d.accent } : {}),
 });
 
+/** 비밀번호(d.password)가 있으면 본문을 암호화해서 저장할 형태로 만들어요. */
+async function sealPost(d) {
+  const base = cleanPost(d);
+  if (!d.password) return base;
+  const sealed = await lockText(base.body, d.password);
+  return { ...base, body: sealed.body, locked: true, enc: sealed.enc };
+}
+
 export async function createPost(data) {
   const id = genId(8);
   await setDoc(doc(db, 'posts', id), {
-    ...cleanPost(data),
+    ...(await sealPost(data)),
     authorUid: session.user.uid,
     authorName: session.profile?.displayName || session.user.displayName || 'anonymous',
     createdAt: serverTimestamp(),
@@ -240,7 +260,7 @@ export async function createPost(data) {
 }
 export async function updatePost(id, original, data) {
   await setDoc(doc(db, 'posts', id), {
-    ...cleanPost({ ...data, accent: data.accent ?? original.accent }),
+    ...(await sealPost({ ...data, accent: data.accent ?? original.accent })),
     authorUid: original.authorUid,
     authorName: original.authorName,
     createdAt: original.createdAt,

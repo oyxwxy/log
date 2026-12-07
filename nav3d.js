@@ -1,11 +1,11 @@
-// 홈의 3D 둘러보기 4종 — 다이얼 · 슬롯머신 · 지도 · 메모.
+// 3D 오브젝트 3종 — 다이얼(홈, 보류 중) · 슬롯머신(게임 페이지) · 메모벽(프로필).
 // 전부 three.js 실제 3D 모델이고, 가만히 있지 않고 계속 움직이며(부유·기울기·점멸), 누르거나 끌어서 글을 엽니다.
-import { h, clip, excerpt } from './util.js';
+import { h, clip, excerpt, storage } from './util.js';
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 export const GREEN = '#1fd17f';
 export const PINK = '#ff4f9a';
-export const PAGE = { dial: 10, map: 8, memo: 12, slot: 30 };
+export const PAGE = { dial: 10, memo: 12, slot: 40 };
 
 const hashOf = (str) => [...String(str)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 export const accentOf = (p) => p.accent || (hashOf(p.authorName || '') % 2 ? PINK : GREEN);
@@ -185,7 +185,25 @@ function dial(c) {
   };
 }
 
-/* ───────────────────────── 슬롯머신: 레버를 당기면 릴이 돌고 멈춘 글을 연다 ───────────────────────── */
+/* ───────────────────────── 슬롯머신 게임: 코인 1개로 레버를 당겨 같은 모양을 맞춰요 ─────────────────────────
+   · 릴 면마다 모양(♥ ★ ◆ ▲)과 실제 글 제목이 붙어 있어요. 멈춘 3칸의 모양이 같으면 당첨.
+   · 3개 일치 +6 코인 · 2개 일치 +1 코인(본전) · 꽝 0. 뽑힌 글을 열어 읽으면 +1 코인.
+   · 코인과 최고 기록은 이 브라우저에 저장돼요. 코인이 0이 되면 '새 게임'으로 10개부터 다시. */
+const SYMS = [
+  { ch: '♥', color: PINK },
+  { ch: '★', color: '#ffb02e' },
+  { ch: '◆', color: GREEN },
+  { ch: '▲', color: '#7a5cff' },
+];
+export const GAME = { start: 10, prize3: 6, prize2: 1, readBonus: 1, key: 'loog.game' };
+const loadGame = () => {
+  try {
+    const g = JSON.parse(storage.get(GAME.key) || '{}');
+    const coins = Number.isFinite(g.coins) ? g.coins : GAME.start;
+    return { coins, best: Math.max(Number.isFinite(g.best) ? g.best : 0, coins), plays: g.plays || 0 };
+  } catch (e) { return { coins: GAME.start, best: GAME.start, plays: 0 }; }
+};
+
 function slot(c) {
   const { T, scene, posts, go, panel } = c;
   const root = new T.Group(); scene.add(root);
@@ -216,17 +234,16 @@ function slot(c) {
   });
   [-1.92, 1.92].forEach((x) => { const f = new T.Mesh(new T.BoxGeometry(0.14, 1.9, 0.4), frameM); f.position.set(x, 0.35, 1.0); root.add(f); });
 
-  // 릴: 8개 면을 가진 통. 면마다 글 제목이 똑바로 보이도록 평면 8장을 원형으로 배치
+  // 릴: 8개 면을 가진 통. 면마다 모양(4종)과 글 제목이 똑바로 보이도록 평면 8장을 원형으로 배치
   const pool = posts.length ? posts : [];
   const APOTHEM = 0.82;
   const reels = [];
-  const label = (p) => canvasTex(T, 256, 160, (g, W, H) => {
+  const label = (p, sym) => canvasTex(T, 256, 160, (g, W, H) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    const acc = p ? accentOf(p) : PINK;
-    g.fillStyle = tint(acc, 0.82); g.fillRect(0, 0, W, 14);
-    g.fillStyle = acc; g.font = '34px "DungGeunMo", "Malgun Gothic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', W / 2, 40);
-    g.fillStyle = '#111513'; g.font = '600 25px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-    wrap(g, p ? p.title : '꽝', 220, 2).forEach((ln, i, a) => g.fillText(ln, W / 2, 88 + (i - (a.length - 1) / 2) * 30));
+    g.fillStyle = tint(sym.color, 0.82); g.fillRect(0, 0, W, 14);
+    g.fillStyle = sym.color; g.font = '40px "DungGeunMo", "Malgun Gothic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sym.ch, W / 2, 42);
+    g.fillStyle = '#111513'; g.font = '600 24px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+    wrap(g, p ? p.title : '꽝', 220, 2).forEach((ln, i, a) => g.fillText(ln, W / 2, 96 + (i - (a.length - 1) / 2) * 29));
   });
   for (let k = 0; k < 3; k++) {
     const grp = new T.Group(); grp.position.set((k - 1) * 1.15, 0.35, 0.55); root.add(grp);
@@ -234,7 +251,7 @@ function slot(c) {
     for (let i = 0; i < 8; i++) {
       const p = pool.length ? pool[(k * 5 + i * 3 + hashOf(String(i + k))) % pool.length] : null;
       const holder = new T.Group(); holder.rotation.x = (i * Math.PI) / 4;
-      const m = new T.Mesh(new T.PlaneGeometry(1.05, 2 * APOTHEM * Math.tan(Math.PI / 8) + 0.02), new T.MeshStandardMaterial({ map: label(p), roughness: 0.5, side: T.DoubleSide }));
+      const m = new T.Mesh(new T.PlaneGeometry(1.05, 2 * APOTHEM * Math.tan(Math.PI / 8) + 0.02), new T.MeshStandardMaterial({ map: label(p, SYMS[i % 4]), roughness: 0.5, side: T.DoubleSide }));
       m.position.z = APOTHEM; holder.add(m); grp.add(holder); segs.push(p);
     }
     reels.push({ grp, segs, A: 0, from: 0, to: 0, dur: 0, t0: 0, spinning: false, sel: 0 });
@@ -246,16 +263,36 @@ function slot(c) {
   const ball = new T.Mesh(new T.SphereGeometry(0.3, 14, 10), gloss(T, 0xff4f9a)); ball.position.y = 1.75; lever.add(ball);
   const hub = new T.Mesh(new T.SphereGeometry(0.16, 8, 6), new T.MeshStandardMaterial({ color: 0xcfd6d2, metalness: 0.2, roughness: 0.6, flatShading: true })); lever.add(hub);
 
-  let leverT = -1, spinT = 0, busy = false;
-  const status = h('p', { class: 'nav-hint' }, '레버를 당겨 보세요.');
+  // ── 게임 상태 · 패널 ──
+  const g = loadGame();
+  const save = () => storage.set(GAME.key, JSON.stringify(g));
+  const coinEl = h('b', {}), bestEl = h('b', {});
+  const hud = h('div', { class: 'game-hud', 'aria-live': 'polite' },
+    h('span', { class: 'hud-i' }, h('small', {}, '코인'), coinEl),
+    h('span', { class: 'hud-i' }, h('small', {}, '최고 기록'), bestEl),
+    h('span', { class: 'hud-i' }, h('small', {}, '한 판'), h('b', {}, '1코인')));
+  const paintHud = () => { coinEl.textContent = String(g.coins); bestEl.textContent = String(g.best); };
+  const status = h('p', { class: 'nav-hint' });
   const results = h('div', { class: 'slot-results' });
-  const pullBtn = h('button', { class: 'btn', type: 'button', onClick: () => pull() }, '레버 당기기');
-  panel.replaceChildren(status, results, h('div', { class: 'row-c' }, pullBtn));
+  const pullBtn = h('button', { class: 'btn', type: 'button', onClick: () => (g.coins < 1 ? newGame() : pull()) });
+  const paintBtn = () => { pullBtn.textContent = g.coins < 1 ? '새 게임 시작' : g.plays ? '다시 당기기' : '레버 당기기'; };
+  panel.replaceChildren(hud, status, results, h('div', { class: 'row-c' }, pullBtn));
+  paintHud(); paintBtn();
+  status.textContent = !pool.length ? '아직 글이 없어서 게임을 할 수 없어요.' : g.coins < 1 ? '코인을 모두 썼어요. 새 게임으로 다시 시작해 보세요.' : '레버를 당겨 같은 모양 3개를 맞춰 보세요.';
 
+  let leverT = -1, spinT = 0, busy = false, celebrate = 0, bonusLeft = false;
+
+  function newGame() {
+    g.coins = GAME.start; g.plays = 0; save();
+    paintHud(); paintBtn(); results.replaceChildren();
+    status.textContent = `코인 ${GAME.start}개로 새로 시작해요. 레버를 당겨 보세요.`;
+  }
   function pull() {
     if (busy) return;
-    if (!pool.length) { status.textContent = '아직 글이 없어요.'; return; }
-    busy = true; pullBtn.disabled = true; results.replaceChildren();
+    if (!pool.length) { status.textContent = '아직 글이 없어서 게임을 할 수 없어요.'; return; }
+    if (g.coins < 1) { status.textContent = '코인이 없어요. “새 게임 시작”을 눌러 주세요.'; return; }
+    g.coins -= 1; g.plays += 1; save(); paintHud();
+    busy = true; pullBtn.disabled = true; results.replaceChildren(); celebrate = 0;
     status.textContent = '…';
     leverT = 0; spinT = 0;
     reels.forEach((rl, k) => {
@@ -268,10 +305,29 @@ function slot(c) {
     });
   }
   function finish() {
-    busy = false; pullBtn.disabled = false; pullBtn.textContent = '다시 당기기';
-    const got = reels.map((rl) => rl.segs[rl.sel]).filter(Boolean);
-    status.textContent = got.length ? '멈춘 글을 열어 보세요.' : '꽝! 다시 당겨요.';
-    results.replaceChildren(...got.map((p) => h('button', { class: 'btn ghost', type: 'button', onClick: () => go(p) }, clip(p.title, 18))));
+    busy = false; pullBtn.disabled = false;
+    const kinds = {};
+    reels.forEach((rl) => { const k = rl.sel % 4; kinds[k] = (kinds[k] || 0) + 1; });
+    const top = Math.max(...Object.values(kinds));
+    const prize = top === 3 ? GAME.prize3 : top === 2 ? GAME.prize2 : 0;
+    g.coins += prize; g.best = Math.max(g.best, g.coins); save(); paintHud();
+    celebrate = top === 3 ? 4 : top === 2 ? 1.2 : 0;
+    const out = g.coins < 1 ? ' 코인을 모두 썼어요.' : '';
+    status.textContent = (top === 3 ? `잭팟! 같은 모양 3개 · 코인 +${prize}` : top === 2 ? `같은 모양 2개 · 코인 +${prize} (본전)` : '꽝 · 다음엔 맞을 거예요') + out;
+    paintBtn();
+    // 멈춘 3칸의 글 — 열어서 읽으면 코인 +1 (한 판에 한 번)
+    const seen = new Set();
+    const got = reels.map((rl) => rl.segs[rl.sel]).filter((p) => p && !seen.has(p.id) && seen.add(p.id));
+    bonusLeft = got.length > 0;
+    results.replaceChildren(
+      ...got.map((p) => h('button', {
+        class: 'btn ghost', type: 'button',
+        onClick() {
+          if (bonusLeft) { bonusLeft = false; g.coins += GAME.readBonus; g.best = Math.max(g.best, g.coins); save(); }
+          go(p);
+        },
+      }, clip(p.title, 18))),
+      got.length ? h('small', { class: 'hint results-note' }, `뽑힌 글을 열어 읽으면 코인 +${GAME.readBonus}`) : null);
   }
 
   return {
@@ -284,6 +340,7 @@ function slot(c) {
         lever.rotation.x = down * 2.0;
         if (leverT > 1.3) { leverT = -1; lever.rotation.x = 0; }
       }
+      if (celebrate > 0) celebrate -= dt;
       if (busy) {
         spinT += dt;
         let alive = false;
@@ -300,124 +357,12 @@ function slot(c) {
       }
       reels.forEach((rl) => { rl.grp.rotation.x = rl.A; });
       bulbs.forEach((b, i) => {
-        const on = busy ? Math.floor(t * 8 + i) % 2 : Math.floor(t * 1.6 + i) % 3 === 0;
+        const on = busy || celebrate > 0 ? Math.floor(t * 8 + i) % 2 : Math.floor(t * 1.6 + i) % 3 === 0;
         b.material.emissiveIntensity = on ? 1.4 : 0.25;
       });
       root.rotation.y = c.mouse.x * 0.3 + Math.sin(t * 0.5) * 0.06;
       root.rotation.x = -c.mouse.y * 0.15;
       root.position.y = Math.sin(t * 0.9) * 0.08 - 0.3;
-    },
-  };
-}
-
-/* ───────────────────────── 지도: 접힌 종이가 펼쳐지고 경로 위 핀을 누른다 ───────────────────────── */
-function mapNav(c) {
-  const { T, scene, posts, go, panel } = c;
-  const list = posts.slice(0, PAGE.map);
-  const root = new T.Group(); root.rotation.x = -0.85; scene.add(root);
-  const PW = 1.5, NP = 6, SUB = 8, SEG = NP * SUB, W = PW * NP, H = 6;
-
-  const geo = new T.PlaneGeometry(W, H, SEG, 1);
-  const pos = geo.attributes.position;
-  const sx = []; for (let i = 0; i < pos.count; i++) sx.push(pos.getX(i) + W / 2);
-  const setFold = (theta) => {
-    const ct = Math.cos(theta), st = Math.sin(theta);
-    for (let i = 0; i < pos.count; i++) {
-      const sv = sx[i];
-      const p = Math.min(NP - 1, Math.floor(sv / PW - 1e-6));
-      const lx = sv - p * PW;
-      pos.setX(i, sv * ct - (W * ct) / 2);
-      pos.setZ(i, (p % 2 === 0 ? lx : PW - lx) * st - (PW * st) / 2);
-    }
-    pos.needsUpdate = true;
-  };
-  setFold(1.3);
-
-  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const tex = canvasTex(T, 1800, 1200, (g, cw, ch) => {
-    g.fillStyle = '#f8fbf9'; g.fillRect(0, 0, cw, ch);
-    g.strokeStyle = 'rgba(17,21,19,.07)'; g.lineWidth = 2;
-    for (let x = 0; x <= cw; x += 100) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, ch); g.stroke(); }
-    for (let y = 0; y <= ch; y += 100) { g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke(); }
-    for (let b = 0; b < 7; b++) {
-      const cx = rnd() * cw, cy = rnd() * ch;
-      for (let k = 1; k < 7; k++) {
-        g.strokeStyle = b % 2 ? `rgba(255,79,154,${0.34 - k * 0.04})` : `rgba(31,209,127,${0.4 - k * 0.05})`; g.lineWidth = 3;
-        g.beginPath(); g.ellipse(cx, cy, k * 46, k * 32, b * 0.5, 0, Math.PI * 2); g.stroke();
-      }
-    }
-    g.fillStyle = 'rgba(17,21,19,.5)'; g.font = '44px "DungGeunMo", "Malgun Gothic", sans-serif';
-    g.fillText('N ↑', 70, 110); g.fillText('LOOG MAP · 00°00′', cw - 560, ch - 60);
-  });
-  const paper = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex, roughness: 0.85, flatShading: true, side: T.DoubleSide }));
-  root.add(paper);
-
-  const n = list.length;
-  const pts = list.map((p, i) => new T.Vector3(n > 1 ? -W * 0.4 + (i * W * 0.8) / (n - 1) : 0, Math.sin(i * 1.15) * H * 0.28, 0.03));
-  let tube = null;
-  if (n > 1) {
-    tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 220, 0.035, 6, false), new T.MeshBasicMaterial({ color: 0xff4f9a }));
-    tube.geometry.setDrawRange(0, 0); root.add(tube);
-  }
-  const pins = list.map((p, i) => {
-    const acc = accentOf(p);
-    const g = new T.Group(); g.position.copy(pts[i]); g.scale.setScalar(0.001);
-    const cone = new T.Mesh(new T.ConeGeometry(0.2, 0.6, 8).rotateX(-Math.PI / 2), gloss(T, acc)); cone.position.z = 0.3;
-    const head = new T.Mesh(new T.SphereGeometry(0.28, 12, 8), gloss(T, acc)); head.position.z = 0.7;
-    const num = new T.Sprite(new T.SpriteMaterial({
-      map: canvasTex(T, 64, 64, (gg) => { gg.fillStyle = '#fff'; gg.font = '46px "DungGeunMo", "Malgun Gothic", sans-serif'; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText(String(i + 1), 32, 34); }),
-      transparent: true,
-    }));
-    num.scale.setScalar(0.34); num.position.z = 0.98;
-    [cone, head].forEach((m) => (m.userData.idx = i));
-    g.add(cone, head, num); root.add(g);
-    return { g, cone, head, ph: i * 0.9, lift: 0 };
-  });
-
-  const title = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: false }));
-  title.scale.set(3, 0.6, 1); title.visible = false; root.add(title);
-  const showTitle = (i) => {
-    if (i < 0) { title.visible = false; return; }
-    const p = list[i];
-    title.material.map?.dispose();
-    title.material.map = canvasTex(T, 600, 120, (g, cw, ch) => {
-      g.fillStyle = 'rgba(255,255,255,.96)'; g.beginPath(); g.roundRect(4, 14, cw - 8, ch - 28, 28); g.fill();
-      g.fillStyle = accentOf(p); g.beginPath(); g.arc(46, ch / 2, 14, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#111513'; g.font = '600 38px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; g.textBaseline = 'middle'; g.fillText(clip(p.title, 16), 78, ch / 2 + 2);
-    });
-    title.material.needsUpdate = true;
-    title.position.set(pts[i].x, pts[i].y, 1.55);
-    title.visible = true;
-  };
-
-  panel.replaceChildren(
-    h('p', { class: 'nav-hint' }, '지도가 펼쳐지면 핀을 눌러 글을 열어요.'),
-    list.length
-      ? h('ol', { class: 'dial-index' }, ...list.map((p, i) =>
-          h('li', {}, h('a', { href: `/p/${p.id}`, 'data-link': '' }, h('b', {}, String(i + 1)), clip(p.title, 28)))))
-      : h('p', { class: 'nav-hint' }, '아직 글이 없어요.'),
-    list.length ? h('div', { class: 'row-c' }, h('button', { class: 'btn ghost', type: 'button', onClick: () => go(list[Math.floor(Math.random() * list.length)]) }, '★ 아무 곳이나')) : null
-  );
-
-  let u = 0, routeP = 0, hover = -1, tt = 0;
-  return {
-    pickables: pins.flatMap((p) => [p.cone, p.head]), fitW: 10.2, fitH: 7.4,
-    hover(obj) { hover = obj ? obj.userData.idx : -1; showTitle(hover); },
-    down(hit) { if (hit) { const p = list[hit.object.userData.idx]; if (p) go(p); } },
-    update(t, dt) {
-      tt += dt;
-      if (u < 1) { u = Math.min(1, u + dt / 2.8); setFold((1 - easeOut(u)) * 1.3); }
-      else if (routeP < 1) routeP = Math.min(1, routeP + dt * 0.5);
-      if (tube) tube.geometry.setDrawRange(0, Math.floor((tube.geometry.index.count * routeP) / 6) * 6);
-      pins.forEach((p, i) => {
-        const show = u >= 1 && routeP >= (n > 1 ? i / (n - 1) : 0) - 0.05;
-        const target = show ? (hover === i ? 1.3 : 1) : 0.001;
-        const s = p.g.scale.x + (target - p.g.scale.x) * Math.min(1, dt * 8);
-        p.g.scale.setScalar(Math.max(0.001, s));
-        p.g.position.z = pts[i].z + Math.sin(t * 2 + p.ph) * 0.05 + (hover === i ? 0.12 : 0);
-      });
-      root.rotation.y = c.mouse.x * 0.3 + Math.sin(t * 0.35) * 0.12;
-      root.rotation.x = -0.85 + c.mouse.y * 0.12;
     },
   };
 }
@@ -438,7 +383,7 @@ function memo(c) {
         const tl = wrap(g, p.title || '', 210, 3);
         tl.forEach((ln, k) => g.fillText(ln, 22, 36 + k * 33));
         g.fillStyle = '#5b6360'; g.font = '400 20px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-        wrap(g, excerpt(p.body, 120), 212, 3 - Math.min(2, tl.length - 1) + 1).forEach((ln, k) => g.fillText(ln, 22, 40 + tl.length * 33 + k * 25));
+        wrap(g, p.locked ? '🔒 비밀번호가 걸린 글' : excerpt(p.body, 120), 212, 3 - Math.min(2, tl.length - 1) + 1).forEach((ln, k) => g.fillText(ln, 22, 40 + tl.length * 33 + k * 25));
         g.fillStyle = acc; g.font = '24px "DungGeunMo", "Malgun Gothic", sans-serif'; g.fillText('@' + clip(p.authorName || 'anon', 12), 22, Hh - 38);
       }),
     });
@@ -470,7 +415,7 @@ function memo(c) {
   };
 }
 
-const BUILDERS = { dial, slot, map: mapNav, memo };
+const BUILDERS = { dial, slot, memo };
 
 function fallback(box, panel, posts, go) {
   panel.replaceChildren(

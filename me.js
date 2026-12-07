@@ -6,7 +6,8 @@ import {
   canShareInvite, listMyInvites, createInvite, INVITE_MAX_MEMBER,
 } from './store.js';
 import { inviteRow } from './invite-ui.js';
-import { skinOf, VISIBILITY } from './skins.js';
+import { skinOf, visOf } from './skins.js';
+import { memoWall, viewSwitch } from './wall.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON } from './ascii-art.js';
 
@@ -137,22 +138,36 @@ export default async function meView(ctx) {
     loadInvites();
   }
 
-  // ───────── 쓴 글 ─────────
+  // ───────── 쓴 글: 메모벽(기본) / 목록 ─────────
+  let view = 'wall', wall = null, hasPosts = false;
   const list = h('ul', { class: 'post-list' }, h('li', { class: 'empty' }, '불러오는 중…'));
+  const wallBox = h('div', { class: 'wall-box' });
   const postsHead = h('h2', { class: 'sec-h' }, '쓴 글');
+  const seg = viewSwitch(() => view, (v) => { view = v; paintView(); });
+  seg.hidden = true;
+  const head2 = h('div', { class: 'sec-row' }, postsHead, h('span', { class: 'grow' }), seg);
+  function paintView() {
+    wallBox.hidden = !hasPosts || view !== 'wall';
+    list.hidden = hasPosts && view === 'wall';
+    seg.hidden = !hasPosts;
+  }
   async function loadPosts() {
     try {
       const posts = await listMyPosts(session.user.uid);
+      hasPosts = posts.length > 0;
       postsHead.replaceChildren('쓴 글 ', h('span', { class: 'sec-n' }, String(posts.length)));
+      wall?.destroy(); wall = null;
+      if (hasPosts) { wall = memoWall(posts, (p) => navigate(`/p/${p.id}`)); wallBox.replaceChildren(wall.el); } else wallBox.replaceChildren();
       list.replaceChildren(...(posts.length
         ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: `--acc:${p.accent || acc}` },
             h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
             h('div', { class: 'item-main' },
               h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
-              h('p', { class: 'item-ex' }, clip(excerpt(p.body, 110), 110)),
+              h('p', { class: 'item-ex' }, p.locked ? '🔒 비밀번호가 걸린 글' : clip(excerpt(p.body, 110), 110)),
               h('div', { class: 'item-meta' },
                 h('span', { class: 'chip' }, skinOf(p.skin).name),
-                p.visibility !== 'public' ? h('span', { class: 'chip lock' }, VISIBILITY.find((v) => v.id === p.visibility)?.name || '') : null,
+                p.visibility !== 'public' ? h('span', { class: 'chip lock' }, visOf(p.visibility).name) : null,
+                p.locked ? h('span', { class: 'chip lock' }, '🔒 비밀번호') : null,
                 h('time', {}, formatDate(p.createdAt, false)),
                 h('span', { class: 'grow' }),
                 h('a', { class: 'link-btn', href: `/edit/${p.id}`, 'data-link': '' }, '수정'),
@@ -161,11 +176,12 @@ export default async function meView(ctx) {
                   await deletePost(p.id).then(loadPosts).catch(() => toast('삭제 실패'));
                 } }, '삭제')))))
         : [h('li', { class: 'empty' }, '아직 쓴 로그가 없어요. 위의 “새 로그”로 첫 글을 남겨 보세요.')]));
+      paintView();
     } catch (e) { console.error(e); list.replaceChildren(h('li', { class: 'empty' }, '목록을 불러오지 못했어요.')); }
   }
   loadPosts();
 
   const root = h('section', { class: 'profile me', style: `--acc:${acc}` },
-    head, editPanel, invitePanel, postsHead, list);
-  return { el: root };
+    head, editPanel, invitePanel, head2, wallBox, list);
+  return { el: root, destroy() { wall?.destroy(); wall = null; } };
 }

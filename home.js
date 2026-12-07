@@ -1,4 +1,5 @@
-// 홈: 공용 타임라인 + 3D 둘러보기(다이얼 · 슬롯 · 지도 · 메모). 글은 실시간으로 올라옵니다.
+// 홈: 공용 타임라인 + 3D 둘러보기(다이얼, 보류 중) + 랜덤 뽑기 게임 링크. 글은 실시간으로 올라옵니다.
+// (지도로 걷기는 없앴고, 메모벽은 프로필 페이지로 옮겼어요.)
 import { h, toast, mdLite, formatDate, clip, imageToAscii, storage, prefersReducedMotion } from './util.js';
 import { subscribePosts, DEMO_POSTS, createPost, session, isMember, onSession, getUserCached } from './store.js';
 import { colorPicker } from './colorpicker.js';
@@ -8,11 +9,9 @@ import { SKINS } from './skins.js';
 import { ICON } from './ascii-art.js';
 
 const DOCK = [
-  { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' },
-  { id: 'slot', icon: '♥', label: '랜덤 뽑기', sub: '슬롯' },
-  { id: 'map', icon: '⌖', label: '지도로 걷기', sub: '지도' },
-  { id: 'memo', icon: '✎', label: '메모 벽', sub: '메모' },
+  { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' }, // 모달 (보류 중)
 ];
+const GAME_LINK = { icon: '♥', label: '랜덤 뽑기 게임', sub: '슬롯' }; // /game 페이지로 이동
 
 const LOGO = String.raw` _      ___   ___   ____
 | |    / _ \ / _ \ / ___|
@@ -112,7 +111,6 @@ export default async function home(ctx) {
         h('span', { class: 'grow' }), send));
   }
   drawComposer();
-  const offSession = onSession(drawComposer);
 
   // ── 피드 ──
   const loading = h('p', { class: 'loading' }, '신호 수신 중 ');
@@ -132,7 +130,8 @@ export default async function home(ctx) {
     const skinId = p.demo ? SKINS[n % SKINS.length].id : p.skin || 'sticky';
     const title = (p.title || '').trim();
     const showTitle = title && !(p.body || '').trim().startsWith(title.slice(0, 20));
-    const long = (p.body || '').length > 700 || (p.body || '').split('\n').length > 22;
+    const locked = !!p.locked;
+    const long = !locked && ((p.body || '').length > 700 || (p.body || '').split('\n').length > 22);
     const nameEl = p.demo || !p.authorUid
       ? h('b', {}, p.authorName || 'anonymous')
       : h('a', { class: 'name', href: `/u/${p.authorUid}`, 'data-link': '' }, p.authorName || 'anonymous');
@@ -144,9 +143,11 @@ export default async function home(ctx) {
           h('div', { class: 'who' }, nameEl,
             h('a', { class: 'when', href: `/p/${p.id}`, 'data-link': '' }, p.createdAt ? formatDate(p.createdAt) : '방금'),
             p.demo ? h('span', { class: 'tag' }, '샘플') : mine ? h('span', { class: 'tag' }, '나') : null),
-          showTitle ? h('h3', {}, title) : null,
-          h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
-          h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, long ? '더 보기 →' : '열기 →')))));
+          locked || showTitle ? h('h3', {}, title) : null,
+          locked
+            ? h('p', { class: 'locked-note' }, h('span', { 'aria-hidden': 'true' }, '🔒 '), '비밀번호가 걸린 글이에요')
+            : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
+          h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, long ? '더 보기 →' : locked ? '열어 보기 →' : '열기 →')))));
     n++;
     return slot;
   }
@@ -166,9 +167,11 @@ export default async function home(ctx) {
 
   // ── 도크(오브젝트 버튼) + 팝업 ──
   const dock = h('nav', { class: 'dock', 'aria-label': '글 둘러보기' },
-    h('span', { class: 'dock-h' }, '추천글 · 랜덤글 보러 가기'),
+    h('span', { class: 'dock-h' }, '글 둘러보기'),
     ...DOCK.map((d) => h('button', { type: 'button', class: 'dock-btn', onClick() { openModal(d.id); } },
-      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label), h('small', {}, d.sub))));
+      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label), h('small', {}, d.sub))),
+    h('a', { class: 'dock-btn', href: '/game', 'data-link': '' },
+      h('span', { class: 'dock-ico' }, GAME_LINK.icon), h('b', {}, GAME_LINK.label), h('small', {}, GAME_LINK.sub)));
   const body = h('div', { class: 'home-body' }, feedWrap);
   const root = h('section', { class: 'home' }, hero, dock, body);
 
@@ -193,11 +196,11 @@ export default async function home(ctx) {
     const per = PAGE[kind];
     const pages = Math.max(1, Math.ceil(all.length / per));
     mPage = Math.min(mPage, pages - 1);
-    const slice = kind === 'slot' ? all.slice(0, per) : all.slice(mPage * per, mPage * per + per);
+    const slice = all.slice(mPage * per, mPage * per + per);
     const box = h('div', { class: 'nav-stage', 'data-kind': kind });
     const panel = h('div', { class: 'nav-panel' });
     const pager = h('div', { class: 'pager' });
-    if (kind !== 'slot' && pages > 1) {
+    if (pages > 1) {
       pager.append(
         h('button', { class: 'pg', type: 'button', disabled: mPage === 0, 'aria-label': '이전', onClick() { mPage--; drawModal(); } }, '◀'),
         h('span', { class: 'pg-info' }, `${mPage + 1} / ${pages}`),
@@ -226,10 +229,20 @@ export default async function home(ctx) {
       if (modalKind) { clearTimeout(redraw); redraw = setTimeout(() => alive && modalKind && drawModal(), 700); }
     }
   };
-  const unsub = subscribePosts(
-    (list) => onData(list.length ? list : DEMO_POSTS, !list.length),
-    (e) => { console.error(e); toast('타임라인을 불러오지 못했어요. 규칙/인덱스 배포를 확인해 주세요.', 4200); onData(DEMO_POSTS, true); }
-  );
+  // 로그인한 회원이면 '회원 공개' 글도 같이 받아요. 로그인 상태가 바뀌면 다시 구독해요.
+  let unsub = null, subbedMember = null;
+  const subscribe = () => {
+    const m = isMember();
+    if (m === subbedMember) return;
+    subbedMember = m;
+    unsub?.();
+    unsub = subscribePosts(
+      (list) => onData(list.length ? list : DEMO_POSTS, !list.length),
+      (e) => { console.error(e); toast('타임라인을 불러오지 못했어요. 규칙/인덱스 배포를 확인해 주세요.', 4200); onData(DEMO_POSTS, true); },
+      120, m);
+  };
+  subscribe();
+  const offSession = onSession(() => { drawComposer(); subscribe(); });
   mountHero();
 
   // ── 타임라인 평면 전체가 살아 있는 3D처럼 흔들리고 포인터를 따라 기웁니다 (모든 카드가 같은 방향) ──
@@ -253,7 +266,7 @@ export default async function home(ctx) {
     destroy() {
       alive = false; cancelAnimationFrame(raf); clearInterval(spinner); clearTimeout(redraw);
       removeEventListener('pointermove', onMove);
-      unsub(); offSession?.(); hero3d?.destroy(); closeModal();
+      unsub?.(); offSession?.(); hero3d?.destroy(); closeModal();
     },
   };
 }

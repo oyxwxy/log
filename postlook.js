@@ -1,0 +1,25 @@
+// 글 화면(post.js)과 에디터 미리보기(editor.js)가 같이 쓰는 '글 모양' 조각들
+import { h, prefersReducedMotion } from './util.js';
+import { ICON } from './ascii-art.js';
+
+/** 스킨별 장식(마스킹 테이프 + ASCII 아이콘) */
+export function decoFor(skinId) {
+  return [
+    skinId === 'sticky' ? h('i', { class: 'deco tape' }) : null,
+    h('pre', { class: 'deco post-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n')),
+  ].filter(Boolean);
+}
+
+/** 지도 스킨의 맨 아래 한 줄 */
+export const prizeLine = () =>
+  h('p', { class: 'prize-line' }, h('span', {}, 'Prize:'), h('i', {}), h('span', { class: 'hand' }, '끝까지 읽었다 ★'));
+
+/** 글이 나타나는 연출 — 종이학은 접힌 모양에서 펼쳐져요 */
+export function openArticle(article, skinId) {
+  article.classList.remove('unfolding', 'unfolded', 'open');
+  if (skinId === 'paper' && !prefersReducedMotion()) {
+    article.classList.add('unfolding');
+    requestAnimationFrame(() => requestAnimationFrame(() => article.classList.add('unfolded')));
+    setTimeout(() => article.classList.add('open'), 1100);
+  } else article.classList.add('open');
+}
