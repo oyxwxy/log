@@ -241,11 +241,9 @@ export function mdLite(src) {
 
 // ───────────── image helpers ─────────────
 async function loadBitmap(file) {
-  if (window.createImageBitmap) {
-    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* 아래 폴백 */ }
-  }
+  if (window.createImageBitmap) return createImageBitmap(file);
   return new Promise((res, rej) => {
-    const img = new Image(); // 브라우저가 EXIF 회전을 반영해서 그려 줘요
+    const img = new Image();
     img.onload = () => res(img);
     img.onerror = rej;
     img.src = URL.createObjectURL(file);

@@ -36,12 +36,7 @@ a { color: inherit; }
 ::selection { background: var(--green); color: #fff; }
 :focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; }
 
-/* ── 3D 월드 배경: 화면에 따라 진하기를 바꿔요(홈 > 글/글쓰기 > 그 외) ── */
-#world { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; opacity: 0.22; transition: opacity 0.6s; }
-body[data-route='home'] #world { opacity: 0.42; }
-body[data-route='p'] #world, body[data-route='write'] #world, body[data-route='edit'] #world { opacity: 0.3; }
-body.dark-skin #world { opacity: 0.45; }
-body.no-world #world { display: none; }
+#ascii-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; opacity: 0.55; }
 .topbar, #app, .foot { position: relative; z-index: 2; }
 
 /* ── 상단바 (사이드바 없음) ── */
@@ -400,39 +395,25 @@ body.modal-open { overflow: hidden; }
 .admin .btn { font-size: 1rem; }
 .og-card { padding: 1rem; border: 1px solid var(--line); border-radius: 14px; }
 
-
-/* ═════════ loog (1) 에서 합친 것들 ═════════ */
-/* 상단바 아바타 */
-.top-nav .who { display: inline-flex; align-items: center; gap: 0.45rem; max-width: none; overflow: visible; }
-.top-nav .who span { max-width: 6.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who-ava { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: none; background: #eef3f0; }
-.who-ava.ph { display: grid; place-items: center; background: var(--green); color: #fff; font: 400 0.9rem/1 var(--f-mono); font-style: normal; }
-
-/* 푸터의 배경 전환 */
-.bg-toggle { border: 0; background: none; padding: 0 0.2rem; font: inherit; color: var(--ink-2); cursor: pointer; transition: color 0.2s; }
-.bg-toggle:hover { color: var(--green-d); }
-body.no-world .bg-toggle { display: none; }
-body.no-world .foot .dot:last-of-type { display: none; }
-
-/* 글 모양 선택 카드의 ASCII 아이콘 */
-.skin-card .skin-ico { margin: 0 0 0.35rem; font: 400 8px/1.05 var(--f-mono); color: var(--green-d); white-space: pre; overflow: hidden; }
-.skin-card.on .skin-ico, .skin-card:hover .skin-ico { color: var(--pink-d); }
-
-/* 로그인 화면 ASCII 로고 */
-.logo-art { display: block; width: fit-content; margin: 1.2rem auto 1rem; font: 400 clamp(0.8rem, 2.6vw, 1.25rem)/1.05 var(--f-mono); color: var(--green-d); white-space: pre; animation: glow 4.5s ease-in-out infinite; }
-
-/* 글 화면 작성자 바이라인 */
-.meta .by-ava { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #eef3f0; }
-.by-bio { margin: 0.35rem 0 0; font-size: 0.95rem; color: var(--ink-2); word-break: keep-all; }
-body.dark-skin .by-bio { color: #8db3a3; }
-
-.hero-copy p { text-shadow: 0 0 6px #fff, 0 0 12px #fff, 0 0 18px #fff; }
-body.dark-skin .hero-copy p { text-shadow: none; }
-
-.back { text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
-body.dark-skin .back { text-shadow: none; }
-
-/* 버튼 글자가 세로로 꺾이지 않게 (좁은 칸에서는 줄을 바꿔 배치) */
-.seg { flex-wrap: wrap; }
-.seg button { white-space: nowrap; }
-.logo-art { text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
+/* 관리자 폼: .card(글 카드용 2열 그리드·떠다니는 애니메이션) 영향 제거 */
+.admin .card.admin-form, .admin .admin-form { display: block; grid-template-columns: none; animation: none; transform: none; transform-style: flat; margin-bottom: 1rem; padding: 1.2rem 1.3rem; }
+.admin .admin-form::before, .admin .admin-form::after { content: none; display: none; }
+.admin-form h2 { margin: 0 0 1rem; font: 700 1.2rem var(--f-display); }
+.admin-form .fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; margin-bottom: 1rem; min-width: 0; }
+.admin-form .fld > span { white-space: normal; }
+.admin-form .row { flex-wrap: nowrap; }
+.admin-form .row > input { flex: 1 1 auto; min-width: 0; width: auto; }
+.admin-form .row > .btn { flex: 0 0 auto; white-space: nowrap; }
+.admin-form .row.end { justify-content: flex-end; }
+.admin-form .snippet { font: 400 0.85rem/1.55 var(--f-mono); white-space: pre; overflow: auto; resize: vertical; min-height: 12rem; }
+.admin-form .hint { margin: 0.2rem 0 0.6rem; font-size: 0.9rem; line-height: 1.5; }
+.admin-form .btn.ghost { width: 100%; }
+.admin-form .row > .btn.ghost { width: auto; }
+/* OG 미리보기 카드 */
+.og-card { display: block; overflow: hidden; padding: 0; margin-bottom: 1rem; background: #fff; }
+.og-card .og-img { width: 100%; aspect-ratio: 1.91 / 1; background: #eef1ef center / cover no-repeat; }
+.og-card .og-img.none { display: grid; place-items: center; color: var(--ink-2); font: 400 0.95rem var(--f-mono); }
+.og-card .og-txt { display: grid; gap: 0.15rem; padding: 0.7rem 0.9rem; border-top: 1px solid var(--line); min-width: 0; }
+.og-card .og-txt small { font: 400 0.8rem var(--f-mono); }
+.og-card .og-txt b { font: 700 1rem/1.4 var(--f-ui); overflow-wrap: anywhere; }
+.og-card .og-txt span { font-size: 0.9rem; color: var(--ink-2); overflow-wrap: anywhere; }

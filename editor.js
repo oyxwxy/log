@@ -3,7 +3,6 @@ import { h, mdLite, toast, imageToAscii, debounce, appPath, storage } from './ut
 import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY } from './skins.js';
 import { colorPicker } from './colorpicker.js';
-import { ICON } from './ascii-art.js';
 
 export default async function editor(ctx) {
   const { bg, navigate } = ctx;
@@ -106,8 +105,8 @@ export default async function editor(ctx) {
   const skinGrid = h('div', { class: 'skin-grid', role: 'radiogroup', 'aria-label': '글 모양' });
   const drawSkins = () => skinGrid.replaceChildren(...SKINS.map((k) =>
     h('button', { type: 'button', class: 'skin-card' + (state.skin === k.id ? ' on' : ''), role: 'radio', 'aria-checked': String(state.skin === k.id),
-      onClick() { state.skin = k.id; bg.focus(k.world, { side: true }); drawSkins(); drawPreview(); } },
-      h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')), h('b', {}, k.glyph + ' ' + k.name), h('small', {}, k.desc))));
+      onClick() { state.skin = k.id; drawSkins(); drawPreview(); } },
+      h('span', { class: 'glyph' }, k.glyph), h('b', {}, k.name), h('small', {}, k.desc))));
   const visSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '공개 범위' });
   const drawVis = () => visSeg.replaceChildren(...VISIBILITY.map((v) =>
     h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', title: v.desc, role: 'radio', 'aria-checked': String(state.visibility === v.id),
@@ -166,6 +165,5 @@ export default async function editor(ctx) {
     h('h1', { class: 'page-h' }, original ? '로그 수정' : '새 로그'),
     h('div', { class: 'editor-grid' }, form, h('aside', { class: 'ed-side' }, h('h2', { class: 'side-h' }, '미리보기'), prevBox)));
   drawSkins(); drawVis(); drawPreview();
-  bg.focus(SKINS.find((k) => k.id === state.skin).world, { side: true });
   return { el: root };
 }

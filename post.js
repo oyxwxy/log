@@ -1,6 +1,6 @@
 // 글 화면 — 스킨별 장식 + 본문 + 공유 링크 + 댓글
 import { h, s, mdLite, formatDate, excerpt, setMeta, toast, copyText, prefersReducedMotion, postShareUrl } from './util.js';
-import { getPost, getUserCached, deletePost, session, isAdmin, getSite } from './store.js';
+import { getPost, deletePost, session, isAdmin, getSite } from './store.js';
 import { skinOf, VISIBILITY } from './skins.js';
 import { commentsSection } from './comments.js';
 
@@ -47,7 +47,7 @@ export default async function postView(ctx) {
   if (!post) return notFound(bg, '찾을 수 없는 글이에요.');
 
   const skin = skinOf(post.skin);
-  bg.focus(skin.world, { side: true });
+  bg.setShape(skin.shape);
   bg.setTheme(skin.dark ? 'dark' : 'light');
   document.body.classList.toggle('dark-skin', !!skin.dark);
 
@@ -61,8 +61,6 @@ export default async function postView(ctx) {
   });
 
   const vis = VISIBILITY.find((v) => v.id === post.visibility);
-  const author = post.demo || !post.authorUid ? null : await getUserCached(post.authorUid).catch(() => null);
-  const name = author?.displayName || post.authorName || 'anonymous';
   const canEdit = !post.demo && session.user && (post.authorUid === session.user.uid || isAdmin());
 
   const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'}` });
@@ -71,12 +69,10 @@ export default async function postView(ctx) {
     h('header', { class: 'post-head' },
       h('h1', {}, post.title),
       h('div', { class: 'meta' },
-        author?.avatar ? h('img', { class: 'by-ava', src: author.avatar, alt: '', referrerpolicy: 'no-referrer' }) : null,
-        post.demo || !post.authorUid ? h('span', {}, name) : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, name),
+        post.demo || !post.authorUid ? h('span', {}, post.authorName || 'anonymous') : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, post.authorName || 'anonymous'),
         h('time', {}, formatDate(post.createdAt)),
         post.visibility && post.visibility !== 'public' ? h('span', { class: 'badge' }, vis?.name) : null,
-        post.demo ? h('span', { class: 'badge' }, '샘플') : null),
-      author?.bio ? h('p', { class: 'by-bio' }, author.bio) : null),
+        post.demo ? h('span', { class: 'badge' }, '샘플') : null)),
     h('div', { class: 'post-body md', html: mdLite(post.body) })
   );
   if (skin.id === 'map') article.append(h('p', { class: 'prize-line' }, h('span', {}, 'Prize:'), h('i', {}), h('span', { class: 'hand' }, '끝까지 읽었다 ★')));
@@ -131,7 +127,7 @@ export default async function postView(ctx) {
 }
 
 function notFound(bg, msg) {
-  bg.focus('away');
+  bg.setShape('rings');
   bg.setTheme('light');
   return {
     el: h('div', { class: 'notfound' },

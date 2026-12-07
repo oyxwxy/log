@@ -7,7 +7,7 @@ import {
 
 export default async function adminView(ctx) {
   const { bg, navigate } = ctx;
-  bg.focus('away');
+  bg.setShape('rings');
   bg.setTheme('light');
 
   if (!session.user || !isAdmin()) {

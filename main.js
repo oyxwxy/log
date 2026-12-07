@@ -1,23 +1,19 @@
-// 앱 진입점: 라우터 + 상단바 + ASCII 3D 월드 배경
-import { createWorld, STUB } from './world.js';
-import { h, $, setMeta, appHref, appPath, appFull, storage } from './util.js';
+// 앱 진입점: 라우터 + 상단바 + ASCII 배경
+import { createAsciiBg } from './ascii-bg.js';
+import { h, $, setMeta, appHref, appPath, appFull } from './util.js';
 import { session, sessionReady, onSession, isAdmin, getSite, signOut } from './store.js';
 
-// three.js(CDN) 로딩이 실패해도 사이트는 뜨도록, 월드는 비동기로 붙입니다. 붙기 전에 받은 요청은 모아 뒀다가 적용해요.
-const pending = { focus: ['away', {}], theme: 'light', ascii: storage.get('loog.ascii') !== '0' };
-let real = STUB;
+// three.js(CDN) 로딩이 실패해도 사이트는 뜨도록, 배경은 비동기로 붙입니다.
+let realBg = null;
+const bgState = { shape: 'rings', theme: 'light' };
 const bg = {
-  focus(name, opts) { pending.focus = [name, opts || {}]; real.focus(name, opts || {}); },
-  setTheme(t) { pending.theme = t; real.setTheme(t); },
-  setAscii(on) { pending.ascii = !!on; storage.set('loog.ascii', on ? '1' : '0'); real.setAscii(!!on); },
-  get ascii() { return pending.ascii; },
-  pulse() { real.pulse(); },
+  setShape(n) { bgState.shape = n; realBg?.setShape(n); },
+  setTheme(t) { bgState.theme = t; realBg?.setTheme(t); },
+  pulse() { realBg?.pulse(); },
 };
-// 폰트(둥근모꼴)가 준비된 뒤에 글자 아틀라스를 만들어야 ASCII 문자가 예쁘게 찍혀요 (최대 2.5초 대기)
-const fontReady = Promise.race([document.fonts?.load?.('32px "DungGeunMo"').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
-fontReady.then(() => createWorld($('#world')))
-  .then((w) => { real = w; w.setTheme(pending.theme); w.setAscii(pending.ascii); w.focus(...pending.focus); document.body.classList.toggle('no-world', !w.ok); })
-  .catch((e) => { console.warn('world disabled', e); const cv = $('#world'); if (cv) cv.style.display = 'none'; document.body.classList.add('no-world'); });
+createAsciiBg($('#ascii-bg'))
+  .then((r) => { realBg = r; r.setTheme(bgState.theme); r.setShape(bgState.shape); })
+  .catch((e) => { console.warn('ascii bg disabled', e); $('#ascii-bg').style.display = 'none'; });
 const app = $('#app');
 
 const ROUTES = [
@@ -53,8 +49,6 @@ async function render() {
   current = null;
   document.body.classList.remove('dark-skin');
   bg.setTheme('light');
-  bg.focus('away');
-  document.body.dataset.route = pathname === '/' ? 'home' : pathname.split('/')[1] || 'home';
   app.classList.add('leaving');
 
   await withTimeout(sessionReady, 6000);
@@ -76,7 +70,7 @@ async function render() {
     });
   } catch (e) {
     if (e.message !== '404') console.error(e);
-    bg.focus('away');
+    bg.setShape('rings');
     result = {
       el: h('div', { class: 'notfound' },
         h('h1', {}, e.message === '404' ? '404' : '앗'),
@@ -121,7 +115,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(p);
 });
-window.addEventListener('hashchange', () => render().catch((e) => console.error('render failed', e)));
+window.addEventListener('hashchange', render);
 
 // ── 상단바 / 푸터 ──
 const top = $('#topbar');
@@ -134,27 +128,17 @@ function drawTop() {
       user ? h('a', { href: '/write', 'data-link': '', class: here === '/write' ? 'on' : '' }, '쓰기') : null,
       user && isAdmin() ? h('a', { href: '/admin', 'data-link': '', class: here === '/admin' ? 'on' : '' }, '관리') : null,
       user
-        ? h('a', { href: '/me', 'data-link': '', class: 'who' + (here === '/me' ? ' on' : '') },
-            user.avatar
-              ? h('img', { class: 'who-ava', src: user.avatar, alt: '', referrerpolicy: 'no-referrer' })
-              : h('i', { class: 'who-ava ph' }, [...user.displayName][0]?.toUpperCase() || '·'),
-            h('span', {}, user.displayName))
+        ? h('a', { href: '/me', 'data-link': '', class: 'who' + (here === '/me' ? ' on' : '') }, user.displayName)
         : h('a', { href: '/login', 'data-link': '', class: here === '/login' ? 'on' : '' }, '로그인'))
   );
 }
 onSession(drawTop);
 drawTop();
 
-const skinBtn = h('button', { class: 'bg-toggle', type: 'button', title: '배경을 ASCII / 3D 로 바꿔요' });
-const drawSkinBtn = () => { skinBtn.textContent = bg.ascii ? '[ ASCII ]' : '[ 3D ]'; };
-skinBtn.addEventListener('click', () => { bg.setAscii(!bg.ascii); drawSkinBtn(); });
-drawSkinBtn();
 $('#foot').append(
   h('span', {}, '© LOOG'),
   h('span', { class: 'dot' }, '·'),
-  h('span', {}, 'a little archive of logs'),
-  h('span', { class: 'dot' }, '·'),
-  skinBtn
+  h('span', {}, 'a little archive of logs')
 );
 
-render().catch((e) => console.error('render failed', e));
+render();

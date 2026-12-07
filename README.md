@@ -5,22 +5,14 @@
 ## 파일 (폴더 없이 전부 같은 곳에)
 ```
 index.html  style.css
-main.js(라우터·상단바·푸터)  util.js  config.js(imgbb 키)  firebase.js  store.js
-world.js(ASCII 셰이더 3D 월드 배경)  hero3d.js(홈 상단 실제 3D 오브젝트)  nav3d.js(홈 3D 둘러보기)
-home.js(공용 타임라인)  post.js  comments.js  editor.js  auth.js  me.js  user.js  admin.js
-skins.js  ascii-art.js(로고·글 모양 아이콘)  colorpicker.js
+main.js(라우터·상단바)  util.js  config.js(imgbb 키)  firebase.js  store.js
+ascii-bg.js(ASCII 3D 월드 배경)  hero3d.js(홈 상단 실제 3D 오브젝트)
+home.js(공용 타임라인)  post.js  comments.js  editor.js  auth.js  me.js  admin.js  skins.js
 firestore.rules  firestore.indexes.json
 ```
 - 공용 타임라인: 공개 글을 모두 한 피드에 실시간(onSnapshot)으로 보여줘요.
 - 글마다 포인트 색(`accent`, 기본 초록 `#1fd17f` / 핑크 `#ff4f9a`)을 고를 수 있어요. **firestore.rules 를 다시 게시**해야 저장돼요.
 - 폰트는 눈누(둥근모꼴 · 게마켓산스 · 프리텐다드) CDN을 style.css 상단 @font-face 로 불러와요.
-
-## 3D 월드 배경 (world.js)
-- 다이얼 · 슬롯머신 · 접힌 지도 · 메모 링 · 종이학이 떠 있는 장면 **전체**를 ASCII 셰이더로 그려요(윤곽선도 문자로 찍힘, 포인트 색은 글자 색이 됨).
-- 화면마다 카메라가 날아가요: 홈은 멀리서 보는 와이드 샷, 글/글쓰기는 그 글 모양(스킨)의 오브젝트가 옆에, 도크 모달을 열면 해당 오브젝트로. `bg.focus('dial' | 'slot' | 'map' | 'ring' | 'home' | 'away', { side })`
-- 터미널 스킨 글은 어두운 장면 + 밝은 글자로 바뀌어요 (`bg.setTheme('dark')`).
-- 맨 아래 푸터의 `[ ASCII ]` / `[ 3D ]` 를 누르면 ASCII 셰이더와 일반 3D 렌더링을 바꿀 수 있고, 선택은 기억돼요.
-- three.js 는 CDN 에서 불러오며 실패/WebGL 미지원이면 배경만 꺼지고 사이트는 그대로 동작해요.
 
 ## 처음 세팅
 1. Firebase 콘솔 → Authentication → **이메일/비밀번호** 켜기, **Firestore Database** 만들기
@@ -49,5 +41,4 @@ imgbb API를 써요. 키는 `config.js` 한 곳. (정적 사이트라 키는 브
 ## 메모
 - 로컬 확인: `npx serve .` (파일을 더블클릭하면 모듈이 막혀서 안 열려요)
 - 글이 하나도 없으면 샘플 6개가 보여요.
-- 새 글 디자인 추가: `skins.js`(world = 카메라가 향할 오브젝트) + `ascii-art.js`의 `ICON` + `style.css`(`.skin-<id>`) + `firestore.rules`의 skin 목록.
-- 이미지는 업로드 전에 캔버스로 다시 그려서 EXIF/GPS 등 메타데이터가 전부 지워져요(회전은 픽셀에 먼저 반영, GIF 는 메타 블록만 제거).
+- 새 글 디자인 추가: `skins.js` + `skins.css`(`.skin-<id>`) + `firestore.rules`의 skin 목록.

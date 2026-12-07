@@ -1,11 +1,10 @@
 // 로그인 / 추천인 코드로 가입
-import { LOGO } from './ascii-art.js';
 import { h, toast } from './util.js';
 import { signIn, signUp, resetPassword, authMessage, session } from './store.js';
 
 export default async function authView(ctx) {
   const { bg, navigate, query } = ctx;
-  bg.focus('dial', { side: true }); // 다이얼을 옆으로 비켜 두어 로고·입력창이 가려지지 않게
+  bg.setShape('ico');
   bg.setTheme('light');
 
   if (session.user && session.profile) {
@@ -17,7 +16,7 @@ export default async function authView(ctx) {
   let tab = query.get('code') ? 'signup' : 'login';
 
   const msg = h('p', { class: 'form-msg', role: 'alert' });
-  const root = h('section', { class: 'auth' }, h('pre', { class: 'logo-art', 'aria-hidden': 'true' }, LOGO.join('\n')));
+  const root = h('section', { class: 'auth' });
   const card = h('div', { class: 'auth-card' });
   root.append(card);
 

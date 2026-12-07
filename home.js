@@ -5,7 +5,6 @@ import { colorPicker } from './colorpicker.js';
 import { createHero } from './hero3d.js';
 import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
 import { SKINS } from './skins.js';
-import { LOGO } from './ascii-art.js';
 
 const DOCK = [
   { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' },
@@ -14,7 +13,11 @@ const DOCK = [
   { id: 'memo', icon: '✎', label: '메모 벽', sub: '메모' },
 ];
 
-const WORLD_OF = { dial: 'dial', slot: 'slot', map: 'map', memo: 'ring' }; // 도크 버튼 → 월드 오브젝트
+const LOGO = String.raw` _      ___   ___   ____
+| |    / _ \ / _ \ / ___|
+| |   | | | | | | | |  _
+| |___| |_| | |_| | |_| |
+|_____|\___/ \___/ \____|`;
 
 function cube(name, acc, uid) {
   const face = (cls) => h('i', { class: cls }, [...(name || '?')][0].toUpperCase());
@@ -27,7 +30,6 @@ function cube(name, acc, uid) {
 export default async function home(ctx) {
   const { bg, navigate } = ctx;
   bg.setTheme('light');
-  bg.focus('home');
   let alive = true;
   const go = (p) => navigate(`/p/${p.id}`);
 
@@ -43,14 +45,14 @@ export default async function home(ctx) {
   };
   const hero = h('header', { class: 'hero' }, stage,
     h('div', { class: 'hero-copy' },
-      h('pre', { class: 'ascii-logo', 'aria-label': 'LOOG' }, LOGO.join('\n')),
+      h('pre', { class: 'ascii-logo', 'aria-label': 'LOOG' }, LOGO),
       h('p', {}, '여기는 가상의 세계. 들어와서 한 줄, 혹은 한 장의 ASCII를 남겨 두세요.')),
     tick);
   let hero3d = null, heroToken = 0;
   function mountHero() {
     if (hero3d) return;
     const my = ++heroToken;
-    createHero(stage).then((r) => { if (!alive || my !== heroToken) r.destroy(); else hero3d = r; }).catch((e) => console.warn('hero disabled', e));
+    createHero(stage).then((r) => { if (!alive || my !== heroToken) r.destroy(); else hero3d = r; });
   }
   function unmountHero() { heroToken++; hero3d?.destroy(); hero3d = null; }
 
@@ -175,11 +177,9 @@ export default async function home(ctx) {
     modal?.remove(); modal = null; modalKind = null;
     document.body.classList.remove('modal-open');
     document.removeEventListener('keydown', onKey);
-    bg.focus('home');
   }
   function openModal(kind) {
     closeModal(); mPage = 0; modalKind = kind;
-    bg.focus(WORLD_OF[kind] || 'home');
     document.body.classList.add('modal-open');
     document.addEventListener('keydown', onKey);
     drawModal();
@@ -212,8 +212,7 @@ export default async function home(ctx) {
     modal.replaceChildren(card);
     const my = navToken;
     createNav(kind, { box, panel, posts: slice, go: (p) => { closeModal(); go(p); } })
-      .then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; })
-      .catch((e) => { console.warn('nav3d failed', e); toast('3D 화면을 열지 못했어요.'); });
+      .then((inst) => { if (!alive || my !== navToken) inst.destroy(); else navInst = inst; });
   }
 
   const onData = (list, isDemo) => {
