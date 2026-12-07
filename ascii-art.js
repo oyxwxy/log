@@ -58,4 +58,15 @@ export const ICON = {
  +------------+`),
 };
 
+// 비밀번호 잠금 — 이모지 대신 ASCII. 인라인 표시는 LOCK_TAG, 잠금 화면은 LOCK_ART.
+export const LOCK_TAG = '[#]';
+export const LOCK_ART = String.raw`
+   .---.
+  /  _  \
+  |  | |
+ [=======]
+ [   o   ]
+ [   |   ]
+ [=======]`.split('\n').slice(1);
+
 export const rule = (n = 40, ch = '-') => ch.repeat(n);

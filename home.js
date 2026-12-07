@@ -41,12 +41,12 @@ export default async function home(ctx) {
   const counts = h('span', {}, '…');
   const tick = h('div', { class: 'ticker', 'aria-hidden': 'true' }, h('div', { class: 'ticker-in' }));
   const fillTicker = () => {
-    tick.firstChild.textContent = `◎ LOOG — 누구나 한 줄 남기는 가상의 타임라인 ◎ ${counts.textContent} ◎ signal is alive ◎ `.repeat(4);
+    tick.firstChild.textContent = `◎ LOOG — a little archive of logs ◎ ${counts.textContent} ◎ `.repeat(4);
   };
   const hero = h('header', { class: 'hero' }, stage,
     h('div', { class: 'hero-copy' },
       h('pre', { class: 'ascii-logo', 'aria-label': 'LOOG' }, LOGO),
-      h('p', {}, '여기는 가상의 세계. 들어와서 한 줄, 혹은 한 장의 ASCII를 남겨 두세요.')),
+      h('p', {}, '© LOOG · a little archive of logs')),
     tick);
   let hero3d = null, heroToken = 0;
   function mountHero() {
@@ -56,68 +56,12 @@ export default async function home(ctx) {
   }
   function unmountHero() { heroToken++; hero3d?.destroy(); hero3d = null; }
 
-  // ── 작성창 ──
-  let accent = session.profile?.accent || storage.get('loog.accent') || GREEN;
-  let skin = storage.get('loog.skin') || 'sticky';
-  if (!SKINS.some((s) => s.id === skin)) skin = 'sticky';
-  const composer = h('section', { class: 'composer' });
-  function drawComposer() {
-    if (!isMember()) {
-      composer.replaceChildren(h('p', { class: 'guest' }, '읽는 건 누구나. 말을 걸려면 ', h('a', { href: '/login', 'data-link': '' }, '로그인 →')));
-      return;
-    }
-    const ta = h('textarea', { rows: 3, maxlength: 4000, placeholder: '지금 이 세계에 남길 한 줄…' });
-    const skins = h('div', { class: 'skin-chips', role: 'radiogroup', 'aria-label': '글 모양' });
-    const quick = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '포인트 색' });
-    const cp = colorPicker({ value: accent, onChange(c) { accent = c; storage.set('loog.accent', c); paint(); } });
-    const paint = () => {
-      composer.style.setProperty('--acc', accent);
-      quick.replaceChildren(...[GREEN, PINK].map((c) =>
-        h('button', { type: 'button', class: 'sw' + (accent.toLowerCase() === c ? ' on' : ''), style: `--c:${c}`, 'aria-label': c === GREEN ? '초록' : '핑크',
-          onClick() { accent = c; cp.set(c); storage.set('loog.accent', c); paint(); } })));
-      skins.replaceChildren(...SKINS.map((k) =>
-        h('button', { type: 'button', class: 'chip-btn' + (skin === k.id ? ' on' : ''), title: k.desc, 'aria-pressed': skin === k.id ? 'true' : 'false',
-          onClick() { skin = k.id; storage.set('loog.skin', k.id); paint(); } }, k.glyph + ' ' + k.name)));
-    };
-    paint();
-
-    const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
-    file.addEventListener('change', async () => {
-      const f = file.files?.[0]; file.value = '';
-      if (!f) return;
-      try {
-        const art = await imageToAscii(f, 56);
-        ta.value += (ta.value && !ta.value.endsWith('\n') ? '\n' : '') + '```ascii\n' + art + '\n```\n';
-      } catch (e) { toast('이미지를 변환하지 못했어요.'); }
-    });
-    const send = h('button', { class: 'btn', type: 'button' }, '송신');
-    send.addEventListener('click', async () => {
-      const text = ta.value.trim();
-      if (!text) return toast('내용을 적어 주세요.');
-      const firstLine = text.split('\n').find((l) => l.trim() && !l.startsWith('```')) || '로그';
-      const title = clip(firstLine.replace(/^[#>\-*\s]+/, ''), 60) || '로그';
-      send.disabled = true;
-      try {
-        await createPost({ title, body: text, skin, visibility: 'public', accent });
-        ta.value = ''; bg.pulse(); hero3d?.pulse();
-      } catch (e) {
-        console.error(e);
-        toast('보내지 못했어요. 잠시 후 다시 시도해 주세요.');
-      } finally { send.disabled = false; }
-    });
-    composer.replaceChildren(ta, skins,
-      h('div', { class: 'tools' }, quick, cp.el,
-        h('button', { class: 'btn ghost', type: 'button', onClick() { file.click(); } }, 'ASCII 이미지'), file,
-        h('span', { class: 'grow' }), send));
-  }
-  drawComposer();
-
   // ── 피드 ──
   const loading = h('p', { class: 'loading' }, '신호 수신 중 ');
   const plane = h('ul', { class: 'plane' });
   const feed = h('div', { class: 'feed' }, plane);
-  const note = h('p', { class: 'demo-note', hidden: true }, '아직 아무도 말하지 않았어요. 위에서 첫 신호를 보내 보세요 — 아래는 샘플이에요.');
-  const feedWrap = h('div', { class: 'feed-wrap' }, composer, note, loading, feed);
+  const note = h('p', { class: 'demo-note', hidden: true }, '아직 올라온 글이 없어요. 아래는 샘플이에요.');
+  const feedWrap = h('div', { class: 'feed-wrap' }, note, loading, feed);
   const spin = ['|', '/', '-', '\\'];
   let si = 0;
   const spinner = setInterval(() => { loading.textContent = '신호 수신 중 ' + spin[si++ % 4]; }, 140);
@@ -145,7 +89,7 @@ export default async function home(ctx) {
             p.demo ? h('span', { class: 'tag' }, '샘플') : mine ? h('span', { class: 'tag' }, '나') : null),
           locked || showTitle ? h('h3', {}, title) : null,
           locked
-            ? h('p', { class: 'locked-note' }, h('span', { 'aria-hidden': 'true' }, '🔒 '), '비밀번호가 걸린 글이에요')
+            ? h('p', { class: 'locked-note' }, h('span', { 'aria-hidden': 'true' }, '[#] '), '비밀번호가 걸린 글이에요')
             : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
           h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, long ? '더 보기 →' : locked ? '열어 보기 →' : '열기 →')))));
     n++;
@@ -242,7 +186,7 @@ export default async function home(ctx) {
       120, m);
   };
   subscribe();
-  const offSession = onSession(() => { drawComposer(); subscribe(); });
+  const offSession = onSession(subscribe);
   mountHero();
 
   // ── 타임라인 평면 전체가 살아 있는 3D처럼 흔들리고 포인터를 따라 기웁니다 (모든 카드가 같은 방향) ──

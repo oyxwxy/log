@@ -36,8 +36,8 @@ export default async function userView(ctx) {
           h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
           h('div', { class: 'item-main' },
             h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
-            h('p', { class: 'item-ex' }, p.locked ? '🔒 비밀번호가 걸린 글' : clip(excerpt(p.body, 110), 110)),
-            h('div', { class: 'item-meta' }, h('span', { class: 'chip' }, skinOf(p.skin).name), p.locked ? h('span', { class: 'chip lock' }, '🔒 비밀번호') : null, h('time', {}, formatDate(p.createdAt, false))))))
+            h('p', { class: 'item-ex' }, p.locked ? '[#] 비밀번호가 걸린 글' : clip(excerpt(p.body, 110), 110)),
+            h('div', { class: 'item-meta' }, h('span', { class: 'chip' }, skinOf(p.skin).name), p.locked ? h('span', { class: 'chip lock' }, '[#] 비밀번호') : null, h('time', {}, formatDate(p.createdAt, false))))))
       : [h('li', { class: 'empty' }, '아직 올린 글이 없어요.')]));
     paintView();
   }).catch(() => list.replaceChildren(h('li', { class: 'empty' }, '글을 불러오지 못했어요.')));

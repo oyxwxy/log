@@ -6,7 +6,7 @@ import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate 
 import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
-import { ICON } from './ascii-art.js';
+import { ICON, LOCK_ART, LOCK_TAG } from './ascii-art.js';
 import { decoFor, prizeLine, openArticle } from './postlook.js';
 import { unlockText, rememberPw, knownPw, MIN_PW } from './lock.js';
 
@@ -59,7 +59,7 @@ export default async function editor(ctx) {
           }
         },
       },
-        h('div', { class: 'lock-ico', 'aria-hidden': 'true' }, '🔒'),
+        h('pre', { class: 'lock-art', 'aria-hidden': 'true' }, LOCK_ART.join('\n')),
         h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
         h('p', { class: 'hint' }, '수정하려면 비밀번호를 먼저 입력해 주세요.'),
         h('div', { class: 'row-c' }, pw, btn), err,
@@ -204,19 +204,17 @@ export default async function editor(ctx) {
           h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')),
           h('b', {}, `${k.glyph} ${k.name}`), h('small', {}, k.desc))));
       draw();
-      pop = h('div', { class: 'modal sheet', onPointerdown(e) { if (e.target === pop) closeSkinPicker(); } },
+      pop = h('div', { class: 'modal sheet' },
         h('div', { class: 'modal-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '모양 고르기' },
-          h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, h('i', {}, '▭'), '모양 고르기'),
+          h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, '모양 고르기'),
             h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSkinPicker }, '✕')),
           grid,
-          h('div', { class: 'row end', style: 'margin-top:.8rem' }, h('button', { class: 'btn', type: 'button', onClick: closeSkinPicker }, '이 모양으로'))));
+          ));
       document.body.append(pop);
-      document.body.classList.add('modal-open');
       document.addEventListener('keydown', onPopKey);
     }
     function closeSkinPicker() {
       pop?.remove(); pop = null;
-      document.body.classList.remove('modal-open');
       document.removeEventListener('keydown', onPopKey);
     }
 
@@ -250,8 +248,8 @@ export default async function editor(ctx) {
       pwBox.hidden = !state.lock;
       pwIn.placeholder = original?.locked && state.password ? '비워 두면 지금 비밀번호 그대로' : '비밀번호';
     };
-    const lockRow = toggleRow('🔒 비밀번호 걸기', '어떤 공개 범위든 같이 쓸 수 있어요', () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
-    const cmtRow = toggleRow('💬 댓글 · 반응 받기', '끄면 새 댓글과 반응을 남길 수 없어요', () => state.comments, (v) => { state.comments = v; });
+    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, '어떤 공개 범위든 같이 쓸 수 있어요', () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
+    const cmtRow = toggleRow('댓글 · 반응 받기', '끄면 새 댓글과 반응을 남길 수 없어요', () => state.comments, (v) => { state.comments = v; });
 
     const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawCard(); } });
 
@@ -268,7 +266,7 @@ export default async function editor(ctx) {
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (bodyIn.value.length > 700 ? ' clip' : '');
-      cardBody.innerHTML = state.lock ? '<p class="hint">🔒 비밀번호가 걸린 글이에요</p>' : mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>';
+      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>';
     }
 
     const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');

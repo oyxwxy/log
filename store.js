@@ -155,8 +155,8 @@ const DEMO_BODY_ASCII = [
 ].join('\n');
 
 export const DEMO_POSTS = [
-  { id: 'demo-1', title: '첫 신호', authorName: 'LOOG', accent: '#1fd17f',
-    body: '여기는 LOOG.\n로그인한 사람은 누구나 한 줄 남길 수 있는 가상의 타임라인이에요.\n\n지금 이 순간에도 오브젝트들은 천천히 돌고 있어요.' },
+  { id: 'demo-1', title: '첫 로그', authorName: 'LOOG', accent: '#1fd17f',
+    body: '여기는 LOOG.\n로그를 접고, 돌리고, 펼쳐서 보관하는 작은 아카이브예요.\n\n지금 이 순간에도 오브젝트들은 천천히 돌고 있어요.' },
   { id: 'demo-2', title: 'ascii', authorName: 'void', accent: '#ff4f9a',
     body: '사진을 ASCII로 바꿔서 올릴 수 있어요.\n\n' + (DEMO_BODY_ASCII.trim().startsWith('```') ? DEMO_BODY_ASCII : '```ascii\n' + DEMO_BODY_ASCII + '\n```') },
   { id: 'demo-3', title: '색', authorName: 'naru', accent: '#1fd17f',

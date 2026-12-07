@@ -545,3 +545,16 @@ body.dark-skin .prev-tag { background: rgba(255, 255, 255, 0.1); color: #ffd1e5;
 .wall .nav-stage { margin: 0; height: clamp(320px, 54vh, 500px); }
 .wall .nav-panel { margin-bottom: 0.2rem; }
 .dock-btn[href] .dock-ico { background: color-mix(in srgb, var(--pink) 16%, #fff); color: var(--pink-d); animation-delay: -2s; }
+
+/* 비밀번호 잠금 ASCII */
+.lock-art { margin: 0 0 0.3rem; font: 400 0.9rem/1.1 var(--f-mono); color: var(--acc, var(--green-d)); white-space: pre; text-align: left; }
+
+/* 모양 고르기 — 작은 플로팅 패널(뒤 화면은 그대로 스크롤돼요) */
+.modal.sheet { pointer-events: none; place-items: end end; background: none; backdrop-filter: none; padding: 0.8rem; }
+.modal.sheet .modal-card { pointer-events: auto; width: min(330px, 100%); max-height: min(52dvh, 440px); padding: 0.6rem 0.8rem 0.8rem; border-radius: 18px; }
+.modal.sheet .skin-grid { grid-template-columns: repeat(2, 1fr); gap: 0.4rem; }
+.modal.sheet .skin-card { padding: 0.45rem 0.55rem; border-radius: 12px; }
+.modal.sheet .skin-card small { display: none; }
+.modal.sheet .skin-ico { min-height: 0; margin: 0 0 0.25rem; font-size: 0.4rem; max-height: 4.6em; }
+.modal.sheet .skin-card b { font-size: 0.9rem; }
+@media (max-width: 560px) { .modal.sheet { place-items: end center; } }

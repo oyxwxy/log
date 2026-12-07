@@ -69,7 +69,7 @@ export default async function authView(ctx) {
               try { await resetPassword(email.value.trim()); toast('재설정 메일을 보냈어요'); } catch (e) { msg.textContent = authMessage(e); }
             },
           }, '비밀번호를 잊었어요')
-        : h('p', { class: 'hint' }, '가입에는 관리자가 준 추천인 코드가 필요해요. 코드마다 쓸 수 있는 횟수가 정해져 있어요. 코드가 없어도 글 읽기·댓글은 누구나 가능해요.'));
+        : h('p', { class: 'hint' }, '가입에는 관리자가 준 추천인 코드가 필요해요.'));
 
     card.replaceChildren(h('h1', { class: 'page-h' }, tab === 'login' ? '로그인' : '가입'), tabs, form);
   }

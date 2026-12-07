@@ -5,6 +5,7 @@ import { skinOf, visOf } from './skins.js';
 import { commentsSection } from './comments.js';
 import { decoFor, prizeLine, openArticle } from './postlook.js';
 import { unlockText, rememberPw, knownPw } from './lock.js';
+import { LOCK_ART } from './ascii-art.js';
 
 export default async function postView(ctx) {
   const { bg, navigate } = ctx;
@@ -45,7 +46,7 @@ export default async function postView(ctx) {
         post.demo || !post.authorUid ? h('span', {}, post.authorName || 'anonymous') : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, post.authorName || 'anonymous'),
         h('time', {}, formatDate(post.createdAt)),
         post.visibility && post.visibility !== 'public' ? h('span', { class: 'badge' }, vis.name) : null,
-        post.locked ? h('span', { class: 'badge' }, '🔒 비밀번호') : null,
+        post.locked ? h('span', { class: 'badge' }, '[#] 비밀번호') : null,
         post.demo ? h('span', { class: 'badge' }, '샘플') : null)),
     bodyEl
   );
@@ -88,7 +89,7 @@ export default async function postView(ctx) {
           }
         },
       },
-        h('div', { class: 'lock-ico', 'aria-hidden': 'true' }, '🔒'),
+        h('pre', { class: 'lock-art', 'aria-hidden': 'true' }, LOCK_ART.join('\n')),
         h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
         h('div', { class: 'row-c' }, pw, btn), err);
       bodyEl.replaceChildren(form);
