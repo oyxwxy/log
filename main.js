@@ -140,7 +140,6 @@ function drawTop() {
   top.replaceChildren(
     h('a', { class: 'logo', href: '/', 'data-link': '', 'aria-label': 'LOOG 홈' }, 'LOOG', h('i', { class: 'cur' }, '_')),
     h('nav', { class: 'top-nav' },
-      h('a', { href: '/game', 'data-link': '', class: here === '/game' ? 'on' : '' }, '게임'),
       user ? h('a', { href: '/write', 'data-link': '', class: here === '/write' ? 'on' : '' }, '쓰기') : null,
       user && isAdmin() ? h('a', { href: '/admin', 'data-link': '', class: here === '/admin' ? 'on' : '' }, '관리') : null,
       user

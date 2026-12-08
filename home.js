@@ -1,17 +1,19 @@
-// 홈: 공용 타임라인 + 3D 둘러보기(다이얼, 보류 중) + 랜덤 뽑기 게임 링크. 글은 실시간으로 올라옵니다.
-// (지도로 걷기는 없앴고, 메모벽은 프로필 페이지로 옮겼어요.)
+// 홈: 공용 타임라인 + 입장 컨테이너(다이얼 · 슬롯 3D 구역). 구역에 마우스를 올리면 그 오브젝트만 아스키아트로 변하고, 누르면 팝업이 열려요.
+// (지도로 걷기는 없앴고, 메모벽은 프로필 페이지로 옮겼어요. 랜덤 뽑기는 상단 탭 대신 슬롯 구역 팝업으로 열려요.)
 import { h, toast, mdLite, formatDate, clip, imageToAscii, storage, prefersReducedMotion, copyText, postShareUrl } from './util.js';
 import { subscribePosts, DEMO_POSTS, createPost, session, isMember, onSession, getUserCached } from './store.js';
 import { colorPicker } from './colorpicker.js';
 import { createHero } from './hero3d.js';
 import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
+import { createGate } from './gate3d.js';
 import { SKINS } from './skins.js';
 import { ICON } from './ascii-art.js';
 
+// 입장 구역(왼쪽 → 오른쪽) — 둘 다 팝업(모달)으로 열려요. id 는 nav3d.js 의 BUILDERS 와 같아요.
 const DOCK = [
-  { id: 'dial', icon: '☎', label: '번호로 찾기', sub: '다이얼' }, // 모달 (보류 중)
+  { id: 'dial', icon: '☎', label: '다이얼', sub: '번호로 글 찾기' },
+  { id: 'slot', icon: '♥', label: '슬롯', sub: '랜덤 뽑기' },
 ];
-const GAME_LINK = { icon: '♥', label: '랜덤 뽑기 게임', sub: '슬롯' }; // /game 페이지로 이동
 
 const LOGO = String.raw` _      ___   ___   ____
 | |    / _ \ / _ \ / ___|
@@ -115,14 +117,43 @@ export default async function home(ctx) {
     first = false;
   }
 
-  // ── 도크(오브젝트 버튼) + 팝업 ──
-  const dock = h('nav', { class: 'dock' },
-    ...DOCK.map((d) => h('button', { type: 'button', class: 'dock-btn', onClick() { openModal(d.id); } },
-      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label))),
-    h('a', { class: 'dock-btn', href: '/game', 'data-link': '' },
-      h('span', { class: 'dock-ico' }, GAME_LINK.icon), h('b', {}, GAME_LINK.label)));
+  // ── 입장 컨테이너(3D 구역 2개) + 팝업 ──
+  // 구역 버튼이 호버·포커스·클릭을 맡고, 3D 쪽(createGate)은 hover 값만 받아서 그 구역을 아스키아트로 녹여요.
+  const gateStage = h('div', { class: 'gate-stage' });
+  const gateBox = h('section', { class: 'gate', 'aria-label': '입장' },
+    h('div', { class: 'gate-head' }, h('b', {}, '[ ENTER ]'), h('span', {}, '오브젝트에 마우스를 올리고 눌러서 들어가요')),
+    gateStage);
+  let gate3d = null, gateToken = 0, lastPtr = 'mouse';
+  DOCK.forEach((d, i) => {
+    const zoneEl = h('button', {
+      type: 'button', class: 'gate-zone', 'data-i': String(i), 'aria-label': `${d.label} · ${d.sub}`,
+      onPointerenter(e) { if (e.pointerType !== 'touch') gate3d?.setHover(i); },
+      onPointerleave() { gate3d?.setHover(-1); },
+      onFocus() { gate3d?.setHover(i); },
+      onBlur() { gate3d?.setHover(-1); },
+      onPointerdown(e) { lastPtr = e.pointerType; },
+      onClick() {
+        // 터치는 호버가 없어서, 아스키로 변하는 걸 잠깐 보여 준 다음 열어요
+        if (lastPtr === 'touch' && gate3d?.ok) {
+          gate3d.setHover(i);
+          setTimeout(() => { if (alive) { openModal(d.id); gate3d?.setHover(-1); } }, 380);
+        } else openModal(d.id);
+      },
+    },
+      h('pre', { class: 'gate-ico', 'aria-hidden': 'true' }, (ICON[d.id] || ICON.dial).join('\n')),
+      h('span', { class: 'gate-cap' }, h('b', {}, d.label), h('small', {}, d.sub)));
+    gateStage.append(zoneEl);
+  });
+  function mountGate() {
+    const my = ++gateToken;
+    createGate(gateStage).then((g) => {
+      if (!alive || my !== gateToken) { g.destroy(); return; }
+      gate3d = g;
+      if (!g.ok) gateBox.classList.add('no3d'); // 3D를 못 켜면 구역마다 정지된 아스키 아이콘으로 보여요
+    });
+  }
   const body = h('div', { class: 'home-body' }, feedWrap);
-  const root = h('section', { class: 'home' }, hero, dock, body);
+  const root = h('section', { class: 'home' }, hero, gateBox, body);
 
   let modal = null, modalKind = null, mPage = 0, navInst = null, navToken = 0, sig = '', redraw = 0;
   const onKey = (e) => { if (e.key === 'Escape') closeModal(); };
@@ -193,6 +224,7 @@ export default async function home(ctx) {
   subscribe();
   const offSession = onSession(subscribe);
   mountHero();
+  mountGate();
 
   // ── 타임라인 평면 전체가 살아 있는 3D처럼 흔들리고 포인터를 따라 기웁니다 (모든 카드가 같은 방향) ──
   const reduce = prefersReducedMotion();
@@ -215,7 +247,7 @@ export default async function home(ctx) {
     destroy() {
       alive = false; cancelAnimationFrame(raf); clearInterval(spinner); clearTimeout(redraw);
       removeEventListener('pointermove', onMove);
-      unsub?.(); offSession?.(); hero3d?.destroy(); closeModal();
+      unsub?.(); offSession?.(); hero3d?.destroy(); gateToken++; gate3d?.destroy(); gate3d = null; closeModal();
     },
   };
 }

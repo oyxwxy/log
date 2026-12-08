@@ -6,6 +6,7 @@ import { commentsSection } from './comments.js';
 import { decoFor, prizeLine, openArticle } from './postlook.js';
 import { unlockText, rememberPw, knownPw } from './lock.js';
 import { LOCK_ART } from './ascii-art.js';
+import { unlockPanel } from './keypad3d.js';
 
 export default async function postView(ctx) {
   const { bg, navigate } = ctx;
@@ -69,33 +70,24 @@ export default async function postView(ctx) {
     bodyEl.innerHTML = mdLite(text);
     mountComments();
   };
+  let pinUi = null;
   if (post.locked && post.enc) {
-    const lockUi = (msg) => {
-      const pw = h('input', { type: 'password', class: 'pw-in', placeholder: '비밀번호', autocomplete: 'off', 'aria-label': '비밀번호', required: true });
-      const err = h('small', { class: 'pw-err' }, msg || '');
-      const btn = h('button', { class: 'btn', type: 'submit' }, '열기');
-      const form = h('form', {
-        class: 'lock-box',
-        async onSubmit(e) {
-          e.preventDefault();
-          if (!pw.value) return;
-          btn.disabled = true;
-          try {
-            const plain = await unlockText(post.body, post.enc, pw.value);
-            rememberPw(post.id, pw.value);
-            showBody(plain);
-          } catch (x) {
-            err.textContent = x?.code === 'app/bad-password' ? '비밀번호가 맞지 않아요.' : (x?.message || '열지 못했어요.');
-            pw.select();
-            btn.disabled = false;
-          }
+    const lockUi = () => {
+      pinUi?.destroy();
+      pinUi = unlockPanel({
+        async attempt(pw) {
+          const plain = await unlockText(post.body, post.enc, pw); // 틀리면 throw → 키패드가 흔들려요
+          rememberPw(post.id, pw);
+          pinUi?.destroy(); pinUi = null;
+          showBody(plain);
         },
-      },
+      });
+      bodyEl.replaceChildren(h('div', { class: 'lock-box' },
         h('pre', { class: 'lock-art', 'aria-hidden': 'true' }, LOCK_ART.join('\n')),
         h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
-        h('div', { class: 'row-c' }, pw, btn), err);
-      bodyEl.replaceChildren(form);
-      setTimeout(() => pw.focus({ preventScroll: true }), 0);
+        h('p', { class: 'hint' }, '숫자 키패드를 눌러 주세요'),
+        pinUi.el));
+      setTimeout(() => pinUi?.focus(), 0);
     };
     const saved = knownPw(post.id);
     if (saved) {
@@ -123,6 +115,7 @@ export default async function postView(ctx) {
   return {
     el: root,
     destroy() {
+      pinUi?.destroy();
       comments?.destroy?.();
       document.body.classList.remove('dark-skin');
       bg.setTheme('light');

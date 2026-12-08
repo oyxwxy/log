@@ -8,7 +8,8 @@ import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON, LOCK_ART, LOCK_TAG } from './ascii-art.js';
 import { decoFor, prizeLine, openArticle } from './postlook.js';
-import { unlockText, rememberPw, knownPw, MIN_PW } from './lock.js';
+import { unlockText, rememberPw, knownPw, MIN_PW, MAX_PW } from './lock.js';
+import { pinPad, unlockPanel } from './keypad3d.js';
 
 const STEPS = ['쓰기', '모양', '공개 · 색'];
 
@@ -37,33 +38,26 @@ export default async function editor(ctx) {
   let cleanup = () => {};
 
   // ── 비밀번호가 걸린 글을 고칠 때: 먼저 풀어야 본문을 볼 수 있어요 ──
-  function gate(msg) {
-    const pw = h('input', { type: 'password', class: 'pw-in', placeholder: '비밀번호', autocomplete: 'off', 'aria-label': '비밀번호', required: true });
-    const err = h('small', { class: 'pw-err' }, msg || '');
-    const btn = h('button', { class: 'btn', type: 'submit' }, '열기');
+  function gate() {
+    let ui = null;
+    ui = unlockPanel({
+      async attempt(pw) {
+        const plain = await unlockText(original.body, original.enc, pw); // 틀리면 throw → 키패드가 흔들려요
+        rememberPw(editId, pw);
+        ui?.destroy(); ui = null;
+        start(plain, pw);
+      },
+    });
+    cleanup = () => ui?.destroy();
     root.replaceChildren(
       h('h1', { class: 'page-h' }, '로그 수정'),
-      h('form', {
-        class: 'panel-card lock-box',
-        async onSubmit(e) {
-          e.preventDefault();
-          if (!pw.value) return;
-          btn.disabled = true;
-          try {
-            const plain = await unlockText(original.body, original.enc, pw.value);
-            rememberPw(editId, pw.value);
-            start(plain, pw.value);
-          } catch (x) {
-            err.textContent = x?.code === 'app/bad-password' ? '비밀번호가 맞지 않아요.' : (x?.message || '열지 못했어요.');
-            pw.select(); btn.disabled = false;
-          }
-        },
-      },
+      h('div', { class: 'panel-card lock-box' },
         h('pre', { class: 'lock-art', 'aria-hidden': 'true' }, LOCK_ART.join('\n')),
         h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
-                h('div', { class: 'row-c' }, pw, btn), err,
+        h('p', { class: 'hint' }, '숫자 키패드를 눌러 주세요'),
+        ui.el,
         h('div', { class: 'row-c' }, h('a', { class: 'btn ghost', href: `/p/${editId}`, 'data-link': '' }, '취소'))));
-    setTimeout(() => pw.focus({ preventScroll: true }), 0);
+    setTimeout(() => ui?.focus(), 0);
   }
 
   if (original?.locked && original.enc) {
@@ -253,16 +247,14 @@ export default async function editor(ctx) {
       return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title)), sw), paint };
     };
 
-    const pwIn = h('input', { type: 'password', class: 'pw-in', autocomplete: 'new-password', maxlength: 64, 'aria-label': '글 비밀번호' });
-    const pwShow = h('button', { type: 'button', class: 'chip-btn', onClick() { const show = pwIn.type === 'password'; pwIn.type = show ? 'text' : 'password'; pwShow.textContent = show ? '숨기기' : '보기'; } }, '보기');
-    const pwBox = h('div', { class: 'pw-box' },
-      h('div', { class: 'row-l' }, pwIn, pwShow),
-      h('small', { class: 'hint' }, `${MIN_PW}자 이상 · 잊으면 본문을 복구할 수 없어요`));
+    const pad = pinPad({ mode: 'set', min: MIN_PW, max: MAX_PW });
+    const pwBox = h('div', { class: 'pw-box' }, pad.el,
+      h('small', { class: 'hint' }, `숫자 ${MIN_PW}~${MAX_PW}자리 · 잊으면 본문을 복구할 수 없어요`));
     const drawPw = () => {
       pwBox.hidden = !state.lock;
-      pwIn.placeholder = original?.locked && state.password ? '비워 두면 지금 비밀번호 그대로' : '비밀번호';
+      pad.setNote(original?.locked && state.password && !pad.value ? '그대로 두면 지금 비밀번호가 유지돼요' : '');
     };
-    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
+    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pad.focus(), 0); });
     const anonRow = toggleRow('[?] 익명으로 쓰기', () => state.anonymous, (v) => { state.anonymous = v; drawCard(); });
     const cmtRow = toggleRow('댓글 받기', () => state.comments, (v) => { state.comments = v; });
     const reactRow = toggleRow('반응 받기', () => state.reactions, (v) => { state.reactions = v; });
@@ -304,9 +296,11 @@ export default async function editor(ctx) {
       if (pending.size) return toast('사진을 올리는 중이에요. 끝나면 다시 눌러 주세요.');
       let password = '';
       if (state.lock) {
-        password = pwIn.value || state.password;
-        if (!password) return toast('비밀번호를 적어 주세요.');
-        if ([...password].length < MIN_PW) return toast(`비밀번호는 ${MIN_PW}자 이상이어야 해요.`);
+        if (pad.value) {
+          if (pad.value.length < MIN_PW) return toast(`비밀번호는 숫자 ${MIN_PW}자리 이상이어야 해요.`);
+          password = pad.value;
+        } else if (state.password) password = state.password; // 수정 중: 안 바꾸면 기존 비밀번호 유지
+        else return toast('키패드로 비밀번호를 눌러 주세요.');
       }
       const data = {
         title: titleIn.value, body: bodyIn.value, skin: state.skin, visibility: state.visibility, accent: state.accent,
@@ -358,6 +352,7 @@ export default async function editor(ctx) {
     setTimeout(() => (original ? bodyIn : titleIn).focus({ preventScroll: true }), 0);
 
     cleanup = () => {
+      pad.destroy();
       closeSkinPicker();
       document.body.classList.remove('dark-skin');
       bg.setTheme('light');
