@@ -27,7 +27,8 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { genId, genCode, resizeImage, squareImage } from './util.js';
+import { genId, genCode, scanMeta } from './util.js';
+import { editImage } from './image-editor.js';
 import { lockText } from './lock.js';
 
 // ───────────── session ─────────────
@@ -233,6 +234,8 @@ const cleanPost = (d) => ({
   skin: d.skin,
   visibility: d.visibility,
   noComments: !!d.noComments,
+  noReactions: !!d.noReactions,
+  anonymous: !!d.anonymous,
   ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
   ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
   ogImage: String(d.ogImage || '').trim().slice(0, 600),
@@ -247,22 +250,31 @@ async function sealPost(d) {
   return { ...base, body: sealed.body, locked: true, enc: sealed.enc };
 }
 
+export const ANON_NAME = '익명';
+const realName = () => session.profile?.displayName || session.user.displayName || 'anonymous';
+
 export async function createPost(data) {
   const id = genId(8);
   await setDoc(doc(db, 'posts', id), {
     ...(await sealPost(data)),
     authorUid: session.user.uid,
-    authorName: session.profile?.displayName || session.user.displayName || 'anonymous',
+    authorName: data.anonymous ? ANON_NAME : realName(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   return id;
 }
 export async function updatePost(id, original, data) {
+  // 익명 ↔ 실명 전환: 실명으로 돌릴 땐 글쓴이(관리자가 고치는 경우 그 글의 주인)의 현재 이름을 써요.
+  let authorName = original.authorName;
+  if (data.anonymous) authorName = ANON_NAME;
+  else if (original.anonymous || original.authorName === ANON_NAME) {
+    authorName = original.authorUid === session.user.uid ? realName() : ((await getUser(original.authorUid).catch(() => null))?.displayName || 'anonymous');
+  }
   await setDoc(doc(db, 'posts', id), {
     ...(await sealPost({ ...data, accent: data.accent ?? original.accent })),
     authorUid: original.authorUid,
-    authorName: original.authorName,
+    authorName,
     createdAt: original.createdAt,
     updatedAt: serverTimestamp(),
   });
@@ -287,20 +299,42 @@ export async function addComment(postId, { name, body, kind = 'text' }) {
 export const deleteComment = (postId, cid) => deleteDoc(doc(db, 'posts', postId, 'comments', cid));
 
 // ───────────── images (imgbb) ─────────────
-export async function uploadImage(file, { avatar = false } = {}) {
+/** 사진 편집기를 열어 자르고 다듬은 결과(메타데이터 없는 Blob)를 돌려줘요. 취소하면 null. */
+export async function prepareImage(file, { avatar = false, title = '' } = {}) {
   if (!session.user) throw new Error('로그인이 필요해요.');
-  const blob = avatar ? await squareImage(file, 384) : await resizeImage(file, 1600);
+  const blob = await editImage(file, { avatar, title });
+  if (!blob) return null;
+  const left = await scanMeta(blob);
+  if (left.length) throw new Error(`메타데이터(${left.join(', ')})가 남아 있어 올리지 않았어요.`);
+  return blob;
+}
+
+/** imgbb 에 올려요 (XHR 로 진행률을 알려 줘요). 파일 이름은 무작위로 바꿔서 보내요. */
+export function uploadBlob(blob, { onProgress } = {}) {
+  const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/gif' ? 'gif' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
   const fd = new FormData();
-  fd.append('image', blob, 'image');
-  let res;
-  try {
-    res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
-  } catch (e) {
-    throw new Error('imgbb에 연결하지 못했어요. 네트워크를 확인해 주세요.');
-  }
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json?.success) throw new Error(json?.error?.message || `imgbb 업로드 실패 (${res.status})`);
-  return json.data.url;
+  fd.append('image', blob, `${genId(12)}.${ext}`);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`);
+    xhr.timeout = 90000;
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onerror = () => reject(new Error('imgbb에 연결하지 못했어요. 네트워크를 확인해 주세요.'));
+    xhr.ontimeout = () => reject(new Error('업로드가 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.'));
+    xhr.onload = () => {
+      let json = null;
+      try { json = JSON.parse(xhr.responseText); } catch (e) { /* 아래에서 처리 */ }
+      if (xhr.status >= 200 && xhr.status < 300 && json?.success) resolve(json.data.url);
+      else reject(new Error(json?.error?.message || `imgbb 업로드 실패 (${xhr.status})`));
+    };
+    xhr.send(fd);
+  });
+}
+
+/** 편집 → 업로드를 한 번에 (프로필·OG 처럼 끝까지 기다려도 되는 곳). 취소하면 null. */
+export async function uploadImage(file, opts = {}) {
+  const blob = await prepareImage(file, opts);
+  return blob ? uploadBlob(blob, opts) : null;
 }
 
 // ───────────── admin ─────────────
@@ -363,5 +397,6 @@ export async function saveProfile(uid, { displayName, bio, accent, avatar }) {
 }
 export async function listUserPosts(uid) {
   const snap = await getDocs(query(collection(db, 'posts'), where('authorUid', '==', uid), where('visibility', '==', 'public'), limit(100)));
-  return snap.docs.map(withId).sort(byDateDesc);
+  // 익명으로 쓴 글은 그 사람의 프로필에 걸리지 않아요
+  return snap.docs.map(withId).filter((p) => !p.anonymous).sort(byDateDesc);
 }

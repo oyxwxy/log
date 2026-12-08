@@ -240,8 +240,11 @@ export function mdLite(src) {
 }
 
 // ───────────── image helpers ─────────────
-async function loadBitmap(file) {
-  if (window.createImageBitmap) return createImageBitmap(file);
+export async function loadBitmap(file) {
+  // imageOrientation: EXIF 회전값을 그림에 먼저 반영해요 (그 뒤 메타데이터는 캔버스에서 사라져요)
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* 아래 <img> 방식으로 */ }
+  }
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
@@ -253,7 +256,7 @@ async function loadBitmap(file) {
 /** 업로드 전 긴 변을 max px로 줄입니다. gif/svg는 그대로. */
 // 모든 업로드 이미지는 캔버스로 다시 그려서 내보내므로 EXIF(위치·기기·촬영시각)·ICC·XMP 같은 메타데이터가 남지 않습니다.
 // (EXIF 회전값은 그림에 먼저 반영됩니다.) GIF는 움직임을 지키려고 프레임은 그대로 두고 메타데이터 블록만 걸러냅니다.
-async function sanitizeGif(file) {
+export async function sanitizeGif(file) {
   const b = new Uint8Array(await file.arrayBuffer());
   if (String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') throw new Error('올바른 GIF가 아니에요.');
   const parts = [];
@@ -407,3 +410,142 @@ export function setMeta({ title, desc, image, url } = {}) {
 }
 
 export const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+
+// ───────────── 메타데이터 검사 ─────────────
+/**
+ * 올릴 파일에 EXIF · XMP · ICC · 텍스트(설명/작성자) 같은 메타데이터가 남아 있는지 바이트를 직접 훑어요.
+ * 남은 것의 이름 목록을 돌려줘요 (빈 배열이면 깨끗).
+ */
+export async function scanMeta(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  const found = [];
+  const ascii = (i, n) => String.fromCharCode(...b.subarray(i, i + n));
+  if (b[0] === 0xff && b[1] === 0xd8) {                       // JPEG
+    let i = 2;
+    while (i + 4 < b.length && b[i] === 0xff) {
+      const m = b[i + 1];
+      if (m === 0xd9 || m === 0xda) break;                    // 이미지 데이터 시작 — 그 앞이 메타데이터 자리
+      if (m === 0xff) { i++; continue; }
+      if ((m >= 0xd0 && m <= 0xd7) || m === 0x01) { i += 2; continue; }
+      const len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xe1) found.push(ascii(i + 4, 4) === 'Exif' ? 'EXIF' : 'XMP');
+      else if (m === 0xe2 && ascii(i + 4, 11) === 'ICC_PROFILE') found.push('ICC');
+      else if (m === 0xed) found.push('IPTC');
+      else if (m === 0xfe) found.push('주석');
+      i += 2 + len;
+    }
+  } else if (ascii(0, 8) === '\x89PNG\r\n\x1a\n') {            // PNG
+    let i = 8;
+    while (i + 8 <= b.length) {
+      const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+      const type = ascii(i + 4, 4);
+      if (['eXIf', 'tEXt', 'iTXt', 'zTXt', 'iCCP'].includes(type)) found.push(type === 'eXIf' ? 'EXIF' : type === 'iCCP' ? 'ICC' : '텍스트');
+      if (type === 'IEND') break;
+      i += 12 + len;
+    }
+  } else if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {  // WebP
+    let i = 12;
+    while (i + 8 <= b.length) {
+      const type = ascii(i, 4);
+      const len = (b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)) >>> 0;
+      if (type === 'EXIF') found.push('EXIF');
+      else if (type === 'XMP ') found.push('XMP');
+      else if (type === 'ICCP') found.push('ICC');
+      i += 8 + len + (len & 1);
+    }
+  } else if (ascii(0, 3) === 'GIF') {                          // GIF: 주석 · 응용 확장(NETSCAPE 제외)
+    const flags = b[10];
+    let p = 13 + (flags & 0x80 ? 3 * (1 << ((flags & 7) + 1)) : 0);
+    while (p < b.length && b[p] !== 0x3b) {
+      if (b[p] === 0x21) {
+        const label = b[p + 1];
+        let q = p + 2;
+        if (label === 0xfe) found.push('주석');
+        if (label === 0xff && ascii(p + 3, 11) !== 'NETSCAPE2.0') found.push('XMP');
+        while (q < b.length && b[q] !== 0) q += b[q] + 1;
+        p = q + 1;
+      } else if (b[p] === 0x2c) {
+        const f = b[p + 9];
+        p += 10 + (f & 0x80 ? 3 * (1 << ((f & 7) + 1)) : 0) + 1;
+        while (p < b.length && b[p] !== 0) p += b[p] + 1;
+        p += 1;
+      } else break;
+    }
+  }
+  return [...new Set(found)];
+}
+
+/**
+ * 인코더가 몰래 넣는 메타데이터 블록을 직접 잘라 내요. (예: 크롬은 캔버스 WebP 에 ICC 색 프로필 청크를 넣어요)
+ * WebP: ICCP · EXIF · XMP 청크 제거 + VP8X 플래그 정리 / JPEG: APP1·APP2(ICC)·APP13·COM 제거.
+ */
+export async function stripMeta(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  const ascii = (i, n) => String.fromCharCode(...b.subarray(i, i + n));
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+    const parts = [b.subarray(0, 12)];
+    let i = 12;
+    while (i + 8 <= b.length) {
+      const type = ascii(i, 4);
+      const len = (b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)) >>> 0;
+      const end = Math.min(b.length, i + 8 + len + (len & 1));
+      if (!['ICCP', 'EXIF', 'XMP '].includes(type)) {
+        const chunk = b.slice(i, end);
+        if (type === 'VP8X') chunk[8] &= ~(0x20 | 0x08 | 0x04); // ICC · EXIF · XMP 플래그 끄기
+        parts.push(chunk);
+      }
+      i = end;
+    }
+    const total = parts.reduce((a, p) => a + p.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    parts.forEach((p) => { out.set(p, o); o += p.length; });
+    const size = total - 8;
+    out[4] = size & 255; out[5] = (size >> 8) & 255; out[6] = (size >> 16) & 255; out[7] = (size >>> 24) & 255;
+    return new Blob([out], { type: 'image/webp' });
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    const parts = [b.subarray(0, 2)];
+    let i = 2;
+    while (i + 4 < b.length && b[i] === 0xff) {
+      const m = b[i + 1];
+      if (m === 0xda || m === 0xd9) break;
+      const len = (b[i + 2] << 8) | b[i + 3];
+      if (!(m === 0xe1 || m === 0xe2 || m === 0xed || m === 0xfe)) parts.push(b.subarray(i, i + 2 + len));
+      i += 2 + len;
+    }
+    parts.push(b.subarray(i));
+    return new Blob(parts, { type: 'image/jpeg' });
+  }
+  return blob;
+}
+
+/** 팝업 카드를 손잡이(헤더)로 끌어 옮길 수 있게 해요. 화면 밖으로는 못 나가요. (translate 속성이라 등장 애니메이션과 안 부딪혀요) */
+export function makeDraggable(card, handle) {
+  let x = 0, y = 0;
+  handle.classList.add('drag-handle');
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest('button, a, input')) return;
+    e.preventDefault();
+    handle.setPointerCapture?.(e.pointerId);
+    const r = card.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY, ox = x, oy = y;
+    const minX = ox - r.left, maxX = ox + (window.innerWidth - r.right);
+    const minY = oy - r.top, maxY = oy + (window.innerHeight - 60 - r.top);
+    card.classList.add('dragging');
+    const move = (ev) => {
+      x = Math.min(maxX, Math.max(minX, ox + ev.clientX - sx));
+      y = Math.min(maxY, Math.max(minY, oy + ev.clientY - sy));
+      card.style.translate = `${x}px ${y}px`;
+    };
+    const up = () => {
+      card.classList.remove('dragging');
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+}

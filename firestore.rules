@@ -75,7 +75,7 @@ service cloud.firestore {
     function validPost(d) {
       return d.keys().hasOnly(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
                                'ogTitle', 'ogDesc', 'ogImage', 'accent', 'createdAt', 'updatedAt',
-                               'noComments', 'locked', 'enc'])
+                               'noComments', 'noReactions', 'anonymous', 'locked', 'enc'])
         && d.keys().hasAll(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
                             'ogTitle', 'ogDesc', 'ogImage', 'createdAt', 'updatedAt'])
         && str(d.title, 1, 120)
@@ -88,6 +88,8 @@ service cloud.firestore {
         && str(d.ogImage, 0, 600)
         && (!('accent' in d) || (d.accent is string && d.accent.matches('^#[0-9a-fA-F]{6}$')))
         && (!('noComments' in d) || d.noComments is bool)
+        && (!('noReactions' in d) || d.noReactions is bool)
+        && (!('anonymous' in d) || d.anonymous is bool)
         && (!('locked' in d) || d.locked is bool)
         && (!('enc' in d) || (d.enc is map && d.enc.keys().hasOnly(['v', 'salt', 'iv'])
                               && str(d.enc.salt, 1, 64) && str(d.enc.iv, 1, 64)))
@@ -122,7 +124,7 @@ service cloud.firestore {
 
       allow delete: if isOwner(resource.data) || isAdmin();
 
-      // ───────── comments / reactions (비회원도 작성 가능, 글에서 댓글을 닫으면 새로 못 남겨요) ─────────
+      // ───────── comments / reactions (비회원도 작성 가능, 글에서 댓글/반응을 각각 닫을 수 있어요) ─────────
       match /comments/{cid} {
         function postData() { return get(postPath(postId)).data; }
         function validComment(d) {
@@ -136,9 +138,12 @@ service cloud.firestore {
         }
 
         allow read: if canSee(postData());
+        // 댓글(text)과 반응(react)은 따로 끌 수 있어요. noReactions 가 없는 예전 글은 noComments 를 따라가요.
         allow create: if validComment(request.resource.data)
           && canSee(postData())
-          && postData().get('noComments', false) != true;
+          && (request.resource.data.kind == 'text'
+                ? postData().get('noComments', false) != true
+                : postData().get('noReactions', postData().get('noComments', false)) != true);
         allow update: if false;
         allow delete: if isAdmin()
           || (signedIn() && (resource.data.get('uid', '') == request.auth.uid

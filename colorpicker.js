@@ -1,4 +1,4 @@
-// 자체 컬러피커 — 슬라이더 없이: 헥스코드 입력 · 색 격자 · 추천 색상 · 최근 사용(최종 적용한 색) 기록
+// 자체 컬러피커 — 색 영역(채도·명도)과 색상 막대를 드래그해서 고르고, 헥스 입력 · 스포이트 · 추천 색상 · 최근 사용도 있어요.
 import { h, storage } from './util.js';
 
 export const RECOMMENDED = [
@@ -19,77 +19,155 @@ export function pushColor(hex) {
   if (!c) return;
   storage.set(KEY, JSON.stringify([c, ...colorHistory().filter((x) => x !== c)].slice(0, 12)));
 }
-function hsl(hh, s, l) {
-  s /= 100; l /= 100;
-  const k = (n) => (n + hh / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
-  return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('');
+
+// ── 색 변환 ──
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export function hsvToHex({ h: hh, s, v }) {
+  const f = (n) => {
+    const k = (n + hh / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return '#' + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
-const GRID = [];
-[90, 78, 66, 54, 42, 30].forEach((l) => { const row = []; for (let hh = 0; hh < 360; hh += 15) row.push(hsl(hh, l > 80 ? 90 : 80, l)); GRID.push(row); });
-GRID.push(['#ffffff', '#f1f4f2', '#dfe5e2', '#c9d3ce', '#aab4af', '#8a9490', '#6b7571', '#4d5551', '#343a37', '#222826', '#161a18', '#111513']);
+export function hexToHsv(hex) {
+  const n = normalizeHex(hex) || '#000000';
+  const r = parseInt(n.slice(1, 3), 16) / 255, g = parseInt(n.slice(3, 5), 16) / 255, b = parseInt(n.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let hh = 0;
+  if (d) {
+    if (max === r) hh = ((g - b) / d) % 6;
+    else if (max === g) hh = (b - r) / d + 2;
+    else hh = (r - g) / d + 4;
+    hh *= 60;
+    if (hh < 0) hh += 360;
+  }
+  return { h: hh, s: max ? d / max : 0, v: max };
+}
+
+/** 영역을 포인터로 끌어서 값을 읽는 작은 도우미 (마우스·터치·펜 모두) */
+function dragArea(el, onMove) {
+  const read = (e) => {
+    const r = el.getBoundingClientRect();
+    onMove(clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height));
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    el.setPointerCapture?.(e.pointerId);
+    el.focus({ preventScroll: true });
+    read(e);
+    const move = (ev) => read(ev);
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  });
+}
 
 /** colorPicker({ value, onChange }) → { el, set(hex), get() } */
 export function colorPicker({ value = '#1fd17f', onChange } = {}) {
   let cur = normalizeHex(value) || '#1fd17f';
-  let draft = cur;
+  let hsv = hexToHsv(cur);
   const dot = h('i', { class: 'cp-dot' });
   const code = h('code', {});
   const trigger = h('button', { type: 'button', class: 'cp-trigger', 'aria-haspopup': 'dialog' }, dot, code);
   const pop = h('div', { class: 'cp-pop', role: 'dialog', 'aria-label': '색 고르기', hidden: true });
   const el = h('span', { class: 'cp' }, trigger, pop);
-
   const paintTrigger = () => { dot.style.background = cur; code.textContent = cur; };
 
   function build() {
+    // 색 영역: 가로 = 채도, 세로 = 명도(위가 밝음)
+    const sv = h('div', { class: 'cp-sv', tabindex: 0, role: 'slider', 'aria-label': '채도와 명도' }, h('i', { class: 'cp-thumb' }));
+    const hue = h('div', { class: 'cp-hue', tabindex: 0, role: 'slider', 'aria-label': '색상', 'aria-valuemin': 0, 'aria-valuemax': 360 }, h('i', { class: 'cp-thumb' }));
     const big = h('i', { class: 'cp-big' });
     const hex = h('input', { class: 'cp-hex', maxlength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': '헥스 코드', placeholder: '#1fd17f' });
     const err = h('small', { class: 'cp-err' });
-    const sync = (src) => {
-      big.style.background = draft;
-      if (src !== 'hex') hex.value = draft;
+
+    const draft = () => hsvToHex(hsv);
+    const paint = (from) => {
+      const c = draft();
+      sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))`;
+      sv.firstChild.style.left = `${hsv.s * 100}%`;
+      sv.firstChild.style.top = `${(1 - hsv.v) * 100}%`;
+      sv.firstChild.style.background = c;
+      hue.firstChild.style.left = `${(hsv.h / 360) * 100}%`;
+      hue.firstChild.style.background = `hsl(${hsv.h} 100% 50%)`;
+      hue.setAttribute('aria-valuenow', String(Math.round(hsv.h)));
+      big.style.background = c;
+      if (from !== 'hex') hex.value = c;
       hex.classList.remove('bad'); err.textContent = '';
-      pop.querySelectorAll('.cp-sw').forEach((b) => b.classList.toggle('on', b.dataset.c === draft));
+      pop.querySelectorAll('.cp-sw').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
     };
-    const pick = (c) => { draft = c; sync(); };
+    const setHex = (c) => { const next = hexToHsv(c); if (next.s === 0 || next.v === 0) next.h = hsv.h; hsv = next; paint(); };
+
+    dragArea(sv, (x, y) => { hsv = { ...hsv, s: x, v: 1 - y }; paint(); });
+    dragArea(hue, (x) => { hsv = { ...hsv, h: x * 360 }; paint(); });
+    // 키보드: 방향키로 조금씩 (Shift 는 크게)
+    sv.addEventListener('keydown', (e) => {
+      const k = e.shiftKey ? 0.1 : 0.02;
+      const d = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, k], ArrowDown: [0, -k] }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      hsv = { ...hsv, s: clamp(hsv.s + d[0]), v: clamp(hsv.v + d[1]) }; paint();
+    });
+    hue.addEventListener('keydown', (e) => {
+      const k = e.shiftKey ? 20 : 4;
+      const d = { ArrowLeft: -k, ArrowDown: -k, ArrowRight: k, ArrowUp: k }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      hsv = { ...hsv, h: (hsv.h + d + 360) % 360 }; paint();
+    });
     hex.addEventListener('input', () => {
       const n = normalizeHex(hex.value);
-      if (n) { draft = n; sync('hex'); } else { hex.classList.toggle('bad', hex.value.replace('#', '').length >= 6); err.textContent = hex.value.replace('#', '').length >= 6 ? '올바른 헥스코드가 아니에요' : ''; }
+      const long = hex.value.replace('#', '').length >= 6;
+      if (n) { setHex(n); paint('hex'); }
+      else { hex.classList.toggle('bad', long); err.textContent = long ? '올바른 헥스코드가 아니에요' : ''; }
     });
     hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
-    const sw = (c, title) => h('button', { type: 'button', class: 'cp-sw', 'data-c': c, title: title || c, 'aria-label': title || c, style: `background:${c}`, onClick: () => pick(c) });
 
+    const sw = (c, title) => h('button', { type: 'button', class: 'cp-sw', 'data-c': c, title: title || c, 'aria-label': title || c, style: `background:${c}`, onClick: () => setHex(c) });
     const hist = colorHistory();
+    const eye = window.EyeDropper
+      ? h('button', { type: 'button', class: 'cp-eye', title: '화면에서 색 집기', 'aria-label': '스포이트', async onClick() {
+          try { const r = await new window.EyeDropper().open(); setHex(r.sRGBHex); } catch (e) { /* 취소 */ }
+        } }, '⌖')
+      : null;
+
     pop.replaceChildren(
-      h('div', { class: 'cp-top' }, big, hex),
+      sv, hue,
+      h('div', { class: 'cp-top' }, big, hex, eye),
       err,
-      h('p', { class: 'cp-h' }, '색 격자'),
-      h('div', { class: 'cp-grid' }, ...GRID.flat().map((c) => sw(c))),
       h('p', { class: 'cp-h' }, '추천 색상'),
       h('div', { class: 'cp-row' }, ...RECOMMENDED.map(([c, n]) => sw(c, n))),
-      h('p', { class: 'cp-h' }, '최근 사용'),
-      hist.length ? h('div', { class: 'cp-row' }, ...hist.map((c) => sw(c))) : h('p', { class: 'cp-empty' }, '아직 적용한 색이 없어요.'),
+      hist.length ? h('p', { class: 'cp-h' }, '최근 사용') : null,
+      hist.length ? h('div', { class: 'cp-row' }, ...hist.map((c) => sw(c))) : null,
       h('div', { class: 'cp-actions' },
         h('button', { type: 'button', class: 'btn ghost', onClick: close }, '취소'),
         h('button', { type: 'button', class: 'btn', onClick: apply }, '적용')));
-    sync();
-    return hex;
+    paint();
+    return { draft, focus: () => sv.focus({ preventScroll: true }) };
   }
+
+  let api = null;
   function apply() {
-    const n = normalizeHex(draft);
+    const n = normalizeHex(api?.draft());
     if (!n) return;
     cur = n; pushColor(n); paintTrigger(); close(); onChange?.(cur);
   }
   const onDoc = (e) => { if (!el.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function open() {
-    draft = cur;
-    const hex = build();
+    hsv = hexToHsv(cur);
+    api = build();
     pop.hidden = false;
+    pop.classList.remove('up');
+    // 아래에 자리가 모자라고 위가 넉넉하면 위로 열어요 (모바일은 CSS 바텀시트)
+    const r = pop.getBoundingClientRect(), t = trigger.getBoundingClientRect();
+    if (window.innerWidth > 560 && r.bottom > window.innerHeight - 8 && t.top > r.height + 16) pop.classList.add('up');
+    else if (window.innerWidth > 560 && r.bottom > window.innerHeight - 8) { try { pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* 무시 */ } }
     document.addEventListener('pointerdown', onDoc);
     document.addEventListener('keydown', onKey);
-    setTimeout(() => hex.focus({ preventScroll: true }), 0);
+    setTimeout(() => api.focus(), 0);
   }
   function close() {
     pop.hidden = true;
@@ -98,5 +176,5 @@ export function colorPicker({ value = '#1fd17f', onChange } = {}) {
   }
   trigger.addEventListener('click', () => (pop.hidden ? open() : close()));
   paintTrigger();
-  return { el, get: () => cur, set(c) { const n = normalizeHex(c); if (n) { cur = n; paintTrigger(); } } };
+  return { el, get: () => cur, set(c) { const n = normalizeHex(c); if (n) { cur = n; hsv = hexToHsv(n); paintTrigger(); } } };
 }

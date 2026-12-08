@@ -8,8 +8,12 @@ const LAST_KEY = 'loog.lastComment';
 
 export function commentsSection(post) {
   const demo = !!post.demo;
+  // 댓글과 반응은 따로 껐다 켤 수 있어요. noReactions 가 없던 예전 글은 noComments 를 따라가요.
+  const allowText = !post.noComments;
+  const allowReact = !(post.noReactions ?? post.noComments);
   const sec = h('section', { class: 'comments', 'aria-label': '반응' });
   const reactBar = h('div', { class: 'react-bar' });
+  reactBar.hidden = !allowReact; // 반응을 끈 글은 이미 달린 반응이 있을 때만 읽기 전용으로 보여요
   const list = h('ul', { class: 'comment-list' });
   const count = h('span', { class: 'count' }, '');
 
@@ -21,8 +25,10 @@ export function commentsSection(post) {
   REACTS.forEach((emo) => {
     const chip = h('button', {
       class: 'react-chip', type: 'button', 'aria-label': `${emo} 반응 남기기`,
+      disabled: !allowReact,
       async onClick() {
         if (demo) return toast('샘플 글에는 남길 수 없어요.');
+        if (!allowReact) return;
         if (!throttle()) return;
         try {
           await addComment(post.id, { name: defaultName() || '익명', body: emo, kind: 'react' });
@@ -74,12 +80,14 @@ export function commentsSection(post) {
         submit.disabled = false;
       }
     },
-  }, nameIn, bodyIn, trap, h('div', { class: 'row' }, h('small', {}, '회원가입 없이 남길 수 있어요'), submit));
+  }, nameIn, bodyIn, trap, h('div', { class: 'row' }, h('span', { class: 'grow' }), submit));
+  form.hidden = !allowText;
+  const closedNote = allowText || allowReact ? null : h('p', { class: 'hint comments-off' }, '댓글과 반응이 닫혀 있어요.');
 
-  sec.append(h('h2', { class: 'comments-h' }, '반응 ', count), reactBar, form, list);
+  sec.append(h('h2', { class: 'comments-h' }, allowReact ? '반응 · 댓글 ' : '댓글 ', count), reactBar, closedNote, form, list);
 
   if (demo) {
-    list.append(h('li', { class: 'empty' }, '샘플 글입니다. 직접 쓴 글에서는 여기에 실시간으로 댓글이 쌓여요.'));
+    
     return { el: sec, destroy() {} };
   }
 
@@ -97,7 +105,9 @@ export function commentsSection(post) {
         const n = reacts[emo] || 0;
         chip.querySelector('.n').textContent = String(n);
         chip.classList.toggle('has', n > 0);
+        chip.hidden = !allowReact && n === 0;
       });
+      if (!allowReact) reactBar.hidden = !Object.keys(reacts).length;
       count.textContent = texts.length ? `· ${texts.length}` : '';
       list.replaceChildren(
         ...(texts.length
@@ -112,7 +122,7 @@ export function commentsSection(post) {
                       }, '삭제')
                     : null),
                 h('p', {}, c.body)))
-          : [h('li', { class: 'empty' }, '아직 댓글이 없어요. 첫 마디를 남겨 보세요.')])
+          : [])
       );
     },
     (err) => {

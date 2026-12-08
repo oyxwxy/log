@@ -73,7 +73,11 @@ export default async function adminView(ctx) {
     const file = fileIn.files[0];
     fileIn.value = '';
     if (!file) return;
-    try { toast('업로드 중…'); f.ogImage.value = await uploadImage(file); drawCard(); drawSnippet(); } catch (e) { toast('업로드 실패'); }
+    try {
+      const url = await uploadImage(file, { title: 'OG 이미지 편집' }); // 사진 편집기가 열려요
+      if (!url) return;
+      f.ogImage.value = url; drawCard(); drawSnippet();
+    } catch (e) { console.error(e); toast('업로드 실패: ' + (e.message || '')); }
   });
 
   const siteForm = h('form', {
@@ -105,7 +109,7 @@ export default async function adminView(ctx) {
     h('div', { class: 'fld' },
       h('span', {}, 'index.html 에 붙여 넣을 OG 태그'),
       snippet,
-      h('p', { class: 'hint' }, '카톡·트위터 같은 미리보기는 index.html 안의 태그를 읽어요. 위 내용을 복사해서 index.html 의 <!--OG--> ~ <!--/OG--> 부분을 통째로 바꿔 주세요. 저장 버튼은 사이트 이름·한 줄 문구에만 적용돼요.'),
+      h('p', { class: 'hint' }, 'index.html 의 <!--OG--> ~ <!--/OG--> 를 위 내용으로 바꿔 주세요.'),
       h('button', { class: 'btn ghost', type: 'button', async onClick() { toast((await copyText(snippet.value)) ? '태그를 복사했어요' : '복사 실패'); } }, '태그 복사')),
     h('div', { class: 'row end' }, h('button', { class: 'btn big', type: 'submit' }, '저장')));
 
@@ -120,10 +124,13 @@ export default async function adminView(ctx) {
 
   // ───────── 회원 탭 ─────────
   const userList = h('ul', { class: 'rows user-rows' });
+  const nameOf = new Map(); // uid → 이름 (익명 글의 실제 작성자를 관리자에게만 보여 줘요)
   async function loadUsers() {
     try {
       const items = await listUsers();
       stat.users = items.length; drawStats();
+      items.forEach((u) => nameOf.set(u.id, u.displayName));
+      drawPosts();
       userList.replaceChildren(...items.map((u) => {
         const me = u.id === session.user.uid;
         const admin = u.role === 'admin';
@@ -132,17 +139,20 @@ export default async function adminView(ctx) {
           : h('span', { class: 'ava sm ph' }, [...(u.displayName || '?')][0].toUpperCase());
         const share = admin
           ? h('span', { class: 'sw-fixed', title: '관리자는 항상 코드를 만들 수 있어요' }, '코드 공유 · 항상')
-          : h('button', {
-              type: 'button', class: 'switch' + (u.canInvite ? ' on' : ''), role: 'switch', 'aria-checked': String(!!u.canInvite),
-              title: '켜면 이 회원이 추천인 코드를 직접 만들어 나눠 줄 수 있어요',
-              async onClick(e) {
-                const btn = e.currentTarget;
-                const to = !u.canInvite;
-                btn.disabled = true;
-                try { await setCanInvite(u.id, to); toast(`${u.displayName} 님 코드 공유 ${to ? '켬' : '끔'}`); await loadUsers(); }
-                catch (err) { console.error(err); toast('바꾸지 못했어요. 규칙 배포를 확인해 주세요.'); btn.disabled = false; }
-              },
-            }, h('i', {}), h('span', {}, '코드 공유'));
+          // 라벨은 스위치 밖(.sw-lab)에 둬요 — 스위치(46×26) 안에 글자를 넣으면 튀어나와요
+          : h('span', { class: 'sw-lab' + (u.canInvite ? ' on' : '') },
+              h('span', {}, '코드 공유'),
+              h('button', {
+                type: 'button', class: 'switch' + (u.canInvite ? ' on' : ''), role: 'switch', 'aria-checked': String(!!u.canInvite), 'aria-label': `${u.displayName} 코드 공유`,
+                title: '켜면 이 회원이 추천인 코드를 직접 만들어 나눠 줄 수 있어요',
+                async onClick(e) {
+                  const btn = e.currentTarget;
+                  const to = !u.canInvite;
+                  btn.disabled = true;
+                  try { await setCanInvite(u.id, to); toast(`${u.displayName} 님 코드 공유 ${to ? '켬' : '끔'}`); await loadUsers(); }
+                  catch (err) { console.error(err); toast('바꾸지 못했어요. 규칙 배포를 확인해 주세요.'); btn.disabled = false; }
+                },
+              }));
         return h('li', { class: 'user-row' },
           ava,
           h('div', { class: 'u-main' },
@@ -182,7 +192,7 @@ export default async function adminView(ctx) {
               await setInviteMax(inv.id, n).then(loadInvites).catch(() => toast('바꾸지 못했어요'));
             },
           }))
-        : [h('li', { class: 'empty' }, '아직 코드가 없어요. 위에서 횟수를 정하고 만들어 보세요.')]));
+        : []));
     } catch (e) { console.error(e); invList.replaceChildren(h('li', { class: 'empty' }, '불러오지 못했어요.')); }
   }
   const makeBtn = h('button', { class: 'btn', type: 'button', async onClick() {
@@ -199,8 +209,7 @@ export default async function adminView(ctx) {
   const inviteTab = h('div', {},
     h('section', { class: 'panel-card' },
       h('h2', {}, '새 추천인 코드'),
-      h('p', { class: 'hint' }, '코드는 관리자만 만들 수 있어요. 사용 횟수만큼만 가입에 쓰이고, 다 차면 자동으로 막혀요. 회원에게도 나눠 주고 싶다면 “회원” 탭에서 그 사람의 코드 공유를 켜 주세요.'),
-      h('div', { class: 'invite-new' },
+            h('div', { class: 'invite-new' },
         h('span', { class: 'stepper' },
           h('button', { type: 'button', 'aria-label': '횟수 줄이기', onClick() { bump(-1); } }, '−'), countIn,
           h('button', { type: 'button', 'aria-label': '횟수 늘리기', onClick() { bump(1); } }, '+')),
@@ -217,14 +226,14 @@ export default async function adminView(ctx) {
     postList.replaceChildren(...(items.length ? items.map((p) =>
       h('li', { class: 'post-row' },
         h('a', { href: `/p/${p.id}`, 'data-link': '', class: 'my-title' }, clip(p.title, 40)),
-        h('span', { class: 'chip' }, p.authorName), h('span', { class: 'chip' }, skinOf(p.skin).name),
+        h('span', { class: 'chip' }, p.anonymous ? `익명 · ${nameOf.get(p.authorUid) || '?'}` : p.authorName), h('span', { class: 'chip' }, skinOf(p.skin).name),
         p.visibility !== 'public' ? h('span', { class: 'chip lock' }, visOf(p.visibility).name) : null,
         p.locked ? h('span', { class: 'chip lock' }, '[#] 비밀번호') : null,
         h('time', {}, formatDate(p.createdAt, false)),
         h('span', { class: 'grow' }),
         h('a', { class: 'link-btn', href: `/edit/${p.id}`, 'data-link': '' }, '수정'),
         h('button', { class: 'link-btn danger', type: 'button', async onClick() { if (confirm(`"${p.title}" 삭제?`)) await deletePost(p.id).then(loadPosts).catch(() => toast('실패')); } }, '삭제')))
-      : [h('li', { class: 'empty' }, '글이 없어요.')]));
+      : []));
   }
   findIn.addEventListener('input', drawPosts);
   async function loadPosts() {
@@ -236,7 +245,7 @@ export default async function adminView(ctx) {
   // ───────── 탭 전환 ─────────
   const body = h('div', { class: 'admin-body' });
   const panes = {
-    users: h('section', { class: 'panel-card' }, h('h2', {}, '회원'), h('p', { class: 'hint' }, '“코드 공유” 스위치를 켠 회원은 내 페이지에서 추천인 코드를 직접 만들 수 있어요.'), userList),
+    users: h('section', { class: 'panel-card' }, h('h2', {}, '회원'), userList),
     invites: inviteTab,
     posts: postsTab,
     site: siteForm,

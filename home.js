@@ -1,6 +1,6 @@
 // 홈: 공용 타임라인 + 3D 둘러보기(다이얼, 보류 중) + 랜덤 뽑기 게임 링크. 글은 실시간으로 올라옵니다.
 // (지도로 걷기는 없앴고, 메모벽은 프로필 페이지로 옮겼어요.)
-import { h, toast, mdLite, formatDate, clip, imageToAscii, storage, prefersReducedMotion } from './util.js';
+import { h, toast, mdLite, formatDate, clip, imageToAscii, storage, prefersReducedMotion, copyText, postShareUrl } from './util.js';
 import { subscribePosts, DEMO_POSTS, createPost, session, isMember, onSession, getUserCached } from './store.js';
 import { colorPicker } from './colorpicker.js';
 import { createHero } from './hero3d.js';
@@ -23,7 +23,8 @@ function cube(name, acc, uid) {
   const face = (cls) => h('i', { class: cls }, [...(name || '?')][0].toUpperCase());
   const wrap = h('span', { class: 'cube-wrap', style: `--acc:${acc}`, 'aria-hidden': 'true' },
     h('span', { class: 'cube' }, face('f'), face('b'), face('r'), face('l'), face('t'), face('d')));
-  if (uid) getUserCached(uid).then((u) => { if (u?.avatar) wrap.replaceWith(h('img', { class: 'ava', src: u.avatar, alt: '', loading: 'lazy' })); });
+  // 사진은 perspective 래퍼 안에서만 돌려요 — 3D 카드 면과 겹치면 반쪽만 보였어요
+  if (uid) getUserCached(uid).then((u) => { if (u?.avatar) wrap.replaceWith(h('span', { class: 'ava-wrap', 'aria-hidden': 'true' }, h('img', { class: 'ava', src: u.avatar, alt: '', loading: 'lazy' }))); });
   return wrap;
 }
 
@@ -60,8 +61,7 @@ export default async function home(ctx) {
   const loading = h('p', { class: 'loading' }, '신호 수신 중 ');
   const plane = h('ul', { class: 'plane' });
   const feed = h('div', { class: 'feed' }, plane);
-  const note = h('p', { class: 'demo-note', hidden: true }, '아직 올라온 글이 없어요. 아래는 샘플이에요.');
-  const feedWrap = h('div', { class: 'feed-wrap' }, note, loading, feed);
+  const feedWrap = h('div', { class: 'feed-wrap' }, loading, feed);
   const spin = ['|', '/', '-', '\\'];
   let si = 0;
   const spinner = setInterval(() => { loading.textContent = '신호 수신 중 ' + spin[si++ % 4]; }, 140);
@@ -75,31 +75,37 @@ export default async function home(ctx) {
     const title = (p.title || '').trim();
     const showTitle = title && !(p.body || '').trim().startsWith(title.slice(0, 20));
     const locked = !!p.locked;
-    const long = !locked && ((p.body || '').length > 700 || (p.body || '').split('\n').length > 22);
-    const nameEl = p.demo || !p.authorUid
-      ? h('b', {}, p.authorName || 'anonymous')
+    const long = !locked && ((p.body || '').length > 160 || (p.body || '').split('\n').length > 4);
+    const anon = !!p.anonymous;
+    const nameEl = p.demo || !p.authorUid || anon
+      ? h('b', {}, anon ? '익명' : p.authorName || 'anonymous')
       : h('a', { class: 'name', href: `/u/${p.authorUid}`, 'data-link': '' }, p.authorName || 'anonymous');
     const slot = h('li', { class: 'slot', style: `--i:${n % 10};--d:${Math.min(n, 12)}` },
       h('article', { class: `card skin-${skinId}`, style: `--acc:${acc}` },
-        h('pre', { class: 'card-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n')),
-        cube(p.authorName, acc, p.demo ? null : p.authorUid),
+        p.demo
+          ? h('pre', { class: 'card-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n'))
+          : h('button', { type: 'button', class: 'card-ico copy', title: '링크 복사', 'aria-label': '링크 복사',
+              async onClick(e) { e.stopPropagation(); toast((await copyText(postShareUrl(p.id))) ? '링크를 복사했어요' : '복사하지 못했어요'); } },
+              (ICON[skinId] || ICON.sticky).join('\n')),
+        cube(anon ? '?' : p.authorName, acc, p.demo || anon ? null : p.authorUid),
         h('div', { class: 'card-main' },
           h('div', { class: 'who' }, nameEl,
             h('a', { class: 'when', href: `/p/${p.id}`, 'data-link': '' }, p.createdAt ? formatDate(p.createdAt) : '방금'),
-            p.demo ? h('span', { class: 'tag' }, '샘플') : mine ? h('span', { class: 'tag' }, '나') : null),
+            p.demo ? h('span', { class: 'tag' }, '샘플') : mine ? h('span', { class: 'tag' }, anon ? '나 · 익명' : '나') : null),
           locked || showTitle ? h('h3', {}, title) : null,
           locked
-            ? h('p', { class: 'locked-note' }, h('span', { 'aria-hidden': 'true' }, '[#] '), '비밀번호가 걸린 글이에요')
+            ? h('p', { class: 'locked-note' }, '[#]')
             : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
-          h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, long ? '더 보기 →' : locked ? '열어 보기 →' : '열기 →')))));
+          long ? h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, '더 보기 →')) : null)));
+    // 카드 어디를 눌러도 글이 열려요 (링크·버튼·사진 확대 등은 그대로)
+    if (!p.demo) slot.firstChild.addEventListener('click', (e) => { if (!e.target.closest('a, button')) location.hash = `#/p/${p.id}`; });
     n++;
     return slot;
   }
   function updateFeed(list) {
     clearInterval(spinner);
     loading.hidden = true;
-    note.hidden = !demo;
-    counts.textContent = demo ? 'waiting for the first signal' : `${list.length} logs · ${new Set(list.map((p) => p.authorName)).size} voices`;
+    counts.textContent = demo ? 'waiting for the first signal' : `${list.length} logs · ${new Set(list.map((p) => (p.anonymous ? p.authorUid : p.authorName))).size} voices`;
     fillTicker();
     const ids = new Set(list.map((p) => p.id));
     for (const [id, el] of els) if (!ids.has(id)) { el.remove(); els.delete(id); }
@@ -110,12 +116,11 @@ export default async function home(ctx) {
   }
 
   // ── 도크(오브젝트 버튼) + 팝업 ──
-  const dock = h('nav', { class: 'dock', 'aria-label': '글 둘러보기' },
-    h('span', { class: 'dock-h' }, '글 둘러보기'),
+  const dock = h('nav', { class: 'dock' },
     ...DOCK.map((d) => h('button', { type: 'button', class: 'dock-btn', onClick() { openModal(d.id); } },
-      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label), h('small', {}, d.sub))),
+      h('span', { class: 'dock-ico' }, d.icon), h('b', {}, d.label))),
     h('a', { class: 'dock-btn', href: '/game', 'data-link': '' },
-      h('span', { class: 'dock-ico' }, GAME_LINK.icon), h('b', {}, GAME_LINK.label), h('small', {}, GAME_LINK.sub)));
+      h('span', { class: 'dock-ico' }, GAME_LINK.icon), h('b', {}, GAME_LINK.label)));
   const body = h('div', { class: 'home-body' }, feedWrap);
   const root = h('section', { class: 'home' }, hero, dock, body);
 

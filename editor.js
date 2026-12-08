@@ -2,8 +2,8 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate } from './util.js';
-import { getPost, createPost, updatePost, uploadImage, session, isMember, isAdmin } from './store.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable } from './util.js';
+import { getPost, createPost, updatePost, prepareImage, uploadBlob, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON, LOCK_ART, LOCK_TAG } from './ascii-art.js';
@@ -61,8 +61,7 @@ export default async function editor(ctx) {
       },
         h('pre', { class: 'lock-art', 'aria-hidden': 'true' }, LOCK_ART.join('\n')),
         h('p', { class: 'lock-t' }, '비밀번호가 걸린 글이에요'),
-        h('p', { class: 'hint' }, '수정하려면 비밀번호를 먼저 입력해 주세요.'),
-        h('div', { class: 'row-c' }, pw, btn), err,
+                h('div', { class: 'row-c' }, pw, btn), err,
         h('div', { class: 'row-c' }, h('a', { class: 'btn ghost', href: `/p/${editId}`, 'data-link': '' }, '취소'))));
     setTimeout(() => pw.focus({ preventScroll: true }), 0);
   }
@@ -84,13 +83,15 @@ export default async function editor(ctx) {
       lock: !!original?.locked,
       password: initialPw, // 수정 중인 글의 기존 비밀번호(비워 두면 그대로 유지)
       comments: !original?.noComments,
+      reactions: !(original?.noReactions ?? original?.noComments), // noReactions 가 없던 예전 글은 댓글 설정을 따라가요
+      anonymous: !!original?.anonymous,
     };
     if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
     if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
 
     // ───── 1단계: 쓰기 ─────
     const titleIn = h('input', { class: 'title-in', maxlength: 120, placeholder: '제목', value: original?.title || '', required: true });
-    const bodyIn = h('textarea', { class: 'body-in', rows: 14, maxlength: 60000, placeholder: '로그를 적어 주세요…\n\n# 제목   **굵게**   > 인용   - 목록\n```ascii 로 감싸면 ASCII 그림이 그대로 보여요.' });
+    const bodyIn = h('textarea', { class: 'body-in', rows: 14, maxlength: 60000, placeholder: '로그를 적어 주세요…' });
     bodyIn.value = initialBody;
 
     const insert = (text) => {
@@ -105,21 +106,36 @@ export default async function editor(ctx) {
       insert(l + mid + r);
     };
 
+    // 사진: 편집이 끝나면 바로 글에 자리를 넣고, 업로드는 뒤에서 진행해요 (기다리는 동안 계속 쓸 수 있어요)
+    const pending = new Map(); // id → 진행률(0~1)
+    const upStat = h('div', { class: 'up-stat', hidden: true, role: 'status' });
+    const drawUp = () => {
+      upStat.hidden = !pending.size;
+      if (!pending.size) return;
+      const avg = [...pending.values()].reduce((a, v) => a + v, 0) / pending.size;
+      upStat.textContent = `사진 올리는 중 ${Math.round(avg * 100)}%${pending.size > 1 ? ` (${pending.size}장)` : ''}`;
+    };
+    const setBody = (from, to) => { bodyIn.value = bodyIn.value.replace(from, to); bodyIn.dispatchEvent(new Event('input', { bubbles: true })); };
     const fileImg = h('input', { type: 'file', accept: 'image/*', hidden: true });
     fileImg.addEventListener('change', async () => {
       const f = fileImg.files[0]; fileImg.value = '';
       if (!f) return;
-      try {
-        toast('이미지 올리는 중… (위치·기기 정보는 지워져요)', 3000);
-        const url = await uploadImage(f);
-        insert(`\n![${f.name.replace(/\.[^.]+$/, '')}](${url})\n`);
-        toast('이미지를 넣었어요');
-      } catch (e) { console.error(e); toast('업로드 실패: ' + (e.message || ''), 4000); }
+      let blob;
+      try { blob = await prepareImage(f, { title: '글에 넣을 사진 편집' }); } catch (e) { console.error(e); return toast(e.message || '사진을 열지 못했어요.', 4000); }
+      if (!blob) return;
+      const id = genId(5);
+      const ph = `![사진](https://uploading.invalid/${id})`;
+      insert(`\n${ph}\n`);
+      pending.set(id, 0); drawUp();
+      uploadBlob(blob, { onProgress(p) { pending.set(id, p); drawUp(); } })
+        .then((url) => setBody(ph, `![사진](${url})`))
+        .catch((err) => { console.error(err); setBody(`\n${ph}\n`, ''); toast('사진 업로드 실패: ' + (err.message || ''), 4200); })
+        .finally(() => { pending.delete(id); drawUp(); });
     });
 
     // ASCII 변환 — 너비는 슬라이더 대신 − / + 버튼
     let asciiFile = null, cols = 80, invert = false;
-    const asciiOut = h('pre', { class: 'ascii-art ascii-preview' }, '이미지를 고르면 여기에 미리보기가 나와요.');
+    const asciiOut = h('pre', { class: 'ascii-art ascii-preview' }, '');
     const colsLabel = h('span', { class: 'stepper-v' }, `${cols}열`);
     const fileAscii = h('input', { type: 'file', accept: 'image/*', hidden: true });
     const renderAscii = debounce(async () => {
@@ -151,13 +167,13 @@ export default async function editor(ctx) {
       tool('H', '제목', () => insert('\n# ')), tool('“”', '인용', () => insert('\n> ')),
       tool('•', '목록', () => insert('\n- ')), tool('↗', '링크', () => insert('[텍스트](https://)')),
       h('span', { class: 'tool-sep' }),
-      tool('사진', '사진 올리기', () => fileImg.click()),
+      tool('사진', '사진', () => fileImg.click()),
       tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
       fileImg);
 
     const nextFrom1 = h('button', { class: 'btn big', type: 'button', onClick() { go(2); } }, '다음 →');
     const step1 = h('div', { class: 'step' },
-      h('section', { class: 'panel-card' }, titleIn, toolbar, asciiPanel, bodyIn),
+      h('section', { class: 'panel-card' }, titleIn, toolbar, upStat, asciiPanel, bodyIn),
       h('div', { class: 'wiz-nav' },
         h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'),
         h('span', { class: 'grow' }), nextFrom1));
@@ -185,8 +201,8 @@ export default async function editor(ctx) {
         ...decoFor(skin.id),
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
-          h('div', { class: 'meta' }, h('span', {}, session.profile?.displayName || '나'), h('time', {}, formatDate(new Date())))),
-        h('div', { class: 'post-body md', html: mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>' }));
+          h('div', { class: 'meta' }, h('span', {}, state.anonymous ? '익명' : (session.profile?.displayName || '나')), state.anonymous ? h('span', { class: 'badge' }, '익명') : null, h('time', {}, formatDate(new Date())))),
+        h('div', { class: 'post-body md', html: mdLite(bodyIn.value) }));
       if (skin.id === 'map') article.append(prizeLine());
       prevWrap.replaceChildren(article);
       if (animate) openArticle(article, skin.id); else article.classList.add('open');
@@ -202,14 +218,14 @@ export default async function editor(ctx) {
         h('button', { type: 'button', class: 'skin-card' + (state.skin === k.id ? ' on' : ''), role: 'radio', 'aria-checked': String(state.skin === k.id),
           onClick() { state.skin = k.id; storage.set('loog.skin', k.id); draw(); drawPreview(true); } },
           h('pre', { class: 'skin-ico', 'aria-hidden': 'true' }, ICON[k.id].join('\n')),
-          h('b', {}, `${k.glyph} ${k.name}`), h('small', {}, k.desc))));
+          h('b', {}, `${k.glyph} ${k.name}`))));
       draw();
-      pop = h('div', { class: 'modal sheet' },
-        h('div', { class: 'modal-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '모양 고르기' },
-          h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, '모양 고르기'),
-            h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSkinPicker }, '✕')),
-          grid,
-          ));
+      // 뒤의 미리보기를 가리지 않게 떠 있는 창 — 제목줄을 잡고 끌어서 옮길 수 있어요
+      const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, '모양 고르기'),
+        h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSkinPicker }, '✕'));
+      const card = h('div', { class: 'modal-card', role: 'dialog', 'aria-label': '모양 고르기' }, head, grid);
+      pop = h('div', { class: 'modal sheet floating' }, card);
+      makeDraggable(card, head);
       document.body.append(pop);
       document.addEventListener('keydown', onPopKey);
     }
@@ -223,33 +239,33 @@ export default async function editor(ctx) {
     const visNote = h('small', { class: 'hint vis-note' });
     const drawVis = () => {
       visSeg.replaceChildren(...VISIBILITY.map((v) =>
-        h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', title: v.desc, role: 'radio', 'aria-checked': String(state.visibility === v.id),
+        h('button', { type: 'button', class: state.visibility === v.id ? 'on' : '', role: 'radio', 'aria-checked': String(state.visibility === v.id),
           onClick() { state.visibility = v.id; drawVis(); drawCard(); } }, v.name)));
-      const d = visOf(state.visibility).desc;
-      visNote.textContent = d;
-      visNote.hidden = !d;
+      visNote.hidden = true;
     };
 
     // 스위치 한 줄
-    const toggleRow = (title, desc, get, set) => {
+    const toggleRow = (title, get, set) => {
       const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': title });
       const paint = () => { sw.classList.toggle('on', get()); sw.setAttribute('aria-checked', String(get())); };
       sw.addEventListener('click', () => { set(!get()); paint(); });
       paint();
-      return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title), h('small', {}, desc)), sw), paint };
+      return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title)), sw), paint };
     };
 
     const pwIn = h('input', { type: 'password', class: 'pw-in', autocomplete: 'new-password', maxlength: 64, 'aria-label': '글 비밀번호' });
     const pwShow = h('button', { type: 'button', class: 'chip-btn', onClick() { const show = pwIn.type === 'password'; pwIn.type = show ? 'text' : 'password'; pwShow.textContent = show ? '숨기기' : '보기'; } }, '보기');
     const pwBox = h('div', { class: 'pw-box' },
       h('div', { class: 'row-l' }, pwIn, pwShow),
-      h('small', { class: 'hint' }, `${MIN_PW}자 이상. 본문이 이 비밀번호로 암호화돼서 저장돼요. 비밀번호를 잊으면 작성자도 관리자도 본문을 되살릴 수 없어요. 제목은 목록에 그대로 보여요.`));
+      h('small', { class: 'hint' }, `${MIN_PW}자 이상 · 잊으면 본문을 복구할 수 없어요`));
     const drawPw = () => {
       pwBox.hidden = !state.lock;
       pwIn.placeholder = original?.locked && state.password ? '비워 두면 지금 비밀번호 그대로' : '비밀번호';
     };
-    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, '어떤 공개 범위든 같이 쓸 수 있어요', () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
-    const cmtRow = toggleRow('댓글 · 반응 받기', '끄면 새 댓글과 반응을 남길 수 없어요', () => state.comments, (v) => { state.comments = v; });
+    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pwIn.focus({ preventScroll: true }), 0); });
+    const anonRow = toggleRow('[?] 익명으로 쓰기', () => state.anonymous, (v) => { state.anonymous = v; drawCard(); });
+    const cmtRow = toggleRow('댓글 받기', () => state.comments, (v) => { state.comments = v; });
+    const reactRow = toggleRow('반응 받기', () => state.reactions, (v) => { state.reactions = v; });
 
     const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawCard(); } });
 
@@ -261,19 +277,20 @@ export default async function editor(ctx) {
     const card = h('article', { class: 'card preview-card' }, cardIco,
       h('div', { class: 'card-main' }, h('div', { class: 'who' }, cardName, h('span', { class: 'when' }, '목록 카드 미리보기')), cardTitle, cardBody));
     function drawCard() {
+      cardName.textContent = state.anonymous ? '익명' : (session.profile?.displayName || '나');
       card.className = `card preview-card skin-${state.skin}`;
       card.style.setProperty('--acc', state.accent);
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (bodyIn.value.length > 700 ? ' clip' : '');
-      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(bodyIn.value) || '<p class="hint">본문이 비어 있어요.</p>';
+      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(bodyIn.value);
     }
 
     const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');
     const step3 = h('div', { class: 'step' },
       h('section', { class: 'panel-card' },
         h('h2', {}, '공개 범위'), visSeg, visNote,
-        h('div', { class: 'toggles' }, lockRow.el, pwBox, cmtRow.el)),
+        h('div', { class: 'toggles' }, anonRow.el, lockRow.el, pwBox, cmtRow.el, reactRow.el)),
       h('section', { class: 'panel-card' },
         h('h2', {}, '포인트 색'), cp.el,
         h('div', { class: 'card-prev' }, card)),
@@ -284,6 +301,7 @@ export default async function editor(ctx) {
     // ───── 저장 ─────
     async function save() {
       if (!titleIn.value.trim()) { go(1); titleIn.focus(); return toast('제목을 적어 주세요.'); }
+      if (pending.size) return toast('사진을 올리는 중이에요. 끝나면 다시 눌러 주세요.');
       let password = '';
       if (state.lock) {
         password = pwIn.value || state.password;
@@ -292,7 +310,7 @@ export default async function editor(ctx) {
       }
       const data = {
         title: titleIn.value, body: bodyIn.value, skin: state.skin, visibility: state.visibility, accent: state.accent,
-        noComments: !state.comments, password,
+        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
       saveBtn.disabled = true;
@@ -328,7 +346,7 @@ export default async function editor(ctx) {
         bg.setShape('rings'); bg.setTheme('light');
         document.body.classList.remove('dark-skin');
       }
-      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); cmtRow.paint(); drawCard(); }
+      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); anonRow.paint(); cmtRow.paint(); reactRow.paint(); drawCard(); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 

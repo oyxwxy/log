@@ -38,7 +38,7 @@ export default async function userView(ctx) {
             h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
             h('p', { class: 'item-ex' }, p.locked ? '[#] 비밀번호가 걸린 글' : clip(excerpt(p.body, 110), 110)),
             h('div', { class: 'item-meta' }, h('span', { class: 'chip' }, skinOf(p.skin).name), p.locked ? h('span', { class: 'chip lock' }, '[#] 비밀번호') : null, h('time', {}, formatDate(p.createdAt, false))))))
-      : [h('li', { class: 'empty' }, '아직 올린 글이 없어요.')]));
+      : []));
     paintView();
   }).catch(() => list.replaceChildren(h('li', { class: 'empty' }, '글을 불러오지 못했어요.')));
 
@@ -51,7 +51,7 @@ export default async function userView(ctx) {
       avatarEl,
       h('div', {},
         h('h1', { class: 'page-h' }, user.displayName),
-        h('p', { class: 'bio' }, user.bio || '아직 소개가 없어요.'),
+        h('p', { class: 'bio' }, user.bio || ''),
         h('p', { class: 'meta' }, h('span', {}, user.createdAt ? `${formatDate(user.createdAt, false)} 입장` : ''),
           null))),
     h('div', { class: 'sec-row' }, h('h2', { class: 'sec-h' }, '쓴 글'), h('span', { class: 'grow' }), seg),

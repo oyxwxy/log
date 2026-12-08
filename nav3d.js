@@ -327,7 +327,7 @@ function slot(c) {
           go(p);
         },
       }, clip(p.title, 18))),
-      got.length ? h('small', { class: 'hint results-note' }, `뽑힌 글을 열어 읽으면 코인 +${GAME.readBonus}`) : null);
+      );
   }
 
   return {

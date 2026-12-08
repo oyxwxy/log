@@ -39,11 +39,14 @@ export default async function postView(ctx) {
   const bodyEl = h('div', { class: 'post-body md' });
   const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'}` });
   article.append(
-    ...decoFor(skin.id),
+    ...decoFor(skin.id, post.demo ? null : async () => toast((await copyText(url)) ? '링크를 복사했어요' : '복사하지 못했어요')),
     h('header', { class: 'post-head' },
       h('h1', {}, post.title),
       h('div', { class: 'meta' },
-        post.demo || !post.authorUid ? h('span', {}, post.authorName || 'anonymous') : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, post.authorName || 'anonymous'),
+        post.demo || !post.authorUid || post.anonymous
+          ? h('span', {}, post.anonymous ? '익명' : post.authorName || 'anonymous')
+          : h('a', { href: `/u/${post.authorUid}`, 'data-link': '' }, post.authorName || 'anonymous'),
+        post.anonymous && session.user && post.authorUid === session.user.uid ? h('span', { class: 'badge' }, '내가 쓴 익명 글') : null,
         h('time', {}, formatDate(post.createdAt)),
         post.visibility && post.visibility !== 'public' ? h('span', { class: 'badge' }, vis.name) : null,
         post.locked ? h('span', { class: 'badge' }, '[#] 비밀번호') : null,
@@ -57,8 +60,7 @@ export default async function postView(ctx) {
   let comments = null;
   const mountComments = () => {
     if (comments || !commentsBox) return;
-    if (post.noComments) { commentsBox.replaceChildren(h('p', { class: 'hint comments-off' }, '이 글은 댓글과 반응이 닫혀 있어요.')); return; }
-    comments = commentsSection(post);
+    comments = commentsSection(post); // 댓글/반응이 닫혀 있어도 이미 달린 것은 읽을 수 있어요
     commentsBox.replaceChildren(comments.el);
   };
 
@@ -100,32 +102,16 @@ export default async function postView(ctx) {
       try { showBody(await unlockText(post.body, post.enc, saved)); } catch (e) { lockUi(); }
     } else lockUi();
   } else showBody(post.body);
-  // 공유/관리 버튼
-  const share = h('div', { class: 'post-actions' },
+  // 수정/삭제 (링크 복사는 오른쪽 위 아스키아트를 눌러요)
+  const share = canEdit ? h('div', { class: 'post-actions' },
+    h('a', { class: 'btn ghost', href: `/edit/${post.id}`, 'data-link': '' }, '수정'),
     h('button', {
-      class: 'btn', type: 'button',
-      async onClick() { toast((await copyText(url)) ? '링크를 복사했어요' : '복사에 실패했어요. 주소창의 링크를 사용해 주세요.'); },
-    }, '🔗 링크 복사'),
-    navigator.share
-      ? h('button', { class: 'btn ghost', type: 'button', onClick() { navigator.share({ title: post.title, url }).catch(() => {}); } }, '공유')
-      : null,
-    canEdit ? h('a', { class: 'btn ghost', href: `/edit/${post.id}`, 'data-link': '' }, '수정') : null,
-    canEdit
-      ? h('button', {
-          class: 'btn ghost danger', type: 'button',
-          async onClick() {
-            if (!confirm('이 로그를 삭제할까요? 되돌릴 수 없어요.')) return;
-            try {
-              await deletePost(post.id);
-              toast('삭제했어요');
-              navigate('/');
-            } catch (e) {
-              toast('삭제하지 못했어요.');
-            }
-          },
-        }, '삭제')
-      : null
-  );
+      class: 'btn ghost danger', type: 'button',
+      async onClick() {
+        if (!confirm('이 로그를 삭제할까요? 되돌릴 수 없어요.')) return;
+        try { await deletePost(post.id); toast('삭제했어요'); navigate('/'); } catch (e) { toast('삭제하지 못했어요.'); }
+      },
+    }, '삭제')) : null;
 
   const back = h('a', { class: 'back', href: '/', 'data-link': '' }, '← 목록으로');
 

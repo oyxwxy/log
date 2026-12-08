@@ -3,10 +3,14 @@ import { h, prefersReducedMotion } from './util.js';
 import { ICON } from './ascii-art.js';
 
 /** 스킨별 장식(마스킹 테이프 + ASCII 아이콘) */
-export function decoFor(skinId) {
+export function decoFor(skinId, onCopy) {
+  const art = (ICON[skinId] || ICON.sticky).join('\n');
   return [
     skinId === 'sticky' ? h('i', { class: 'deco tape' }) : null,
-    h('pre', { class: 'deco post-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n')),
+    // 오른쪽 위 아스키아트를 누르면 링크가 복사돼요 (onCopy 가 있을 때)
+    onCopy
+      ? h('button', { type: 'button', class: 'deco post-ico copy', title: '링크 복사', 'aria-label': '링크 복사', onClick: onCopy }, art)
+      : h('pre', { class: 'deco post-ico', 'aria-hidden': 'true' }, art),
   ].filter(Boolean);
 }
 

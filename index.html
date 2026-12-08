@@ -2,20 +2,30 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script>
+  // 다크 모드를 첫 화면 그리기 전에 적용 (깜빡임 방지) — 저장한 선택이 없으면 기기 설정을 따라가요
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('loog.theme'); } catch (e) {}
+    if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- 메인 링크 미리보기(OG). 관리자 화면 → '사이트 · 메인 OG'에서 만든 태그로 이 블록을 통째로 바꾸면 돼요. -->
 <!--OG-->
 <title>LOOG</title>
-<meta name="description" content="">
+<meta name="description" content="a little archive of logs.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LOOG">
 <meta property="og:title" content="LOOG">
-<meta property="og:description" content="">
-<meta property="og:image" content="https://raw.githubusercontent.com/oyxwxy/image/main/og.jpg">
+<meta property="og:description" content="a little archive of logs.">
+<meta property="og:image" content="">
+<meta property="og:url" content="">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="LOOG">
-<meta name="twitter:description" content="">
-<meta name="twitter:image" content="https://raw.githubusercontent.com/oyxwxy/image/main/og.jpg">
+<meta name="twitter:description" content="a little archive of logs.">
+<meta name="twitter:image" content="">
 <!--/OG-->
 
 <meta name="theme-color" content="#ffffff">
@@ -34,7 +44,7 @@
   <footer id="foot" class="foot"></footer>
   <div id="toasts" aria-live="polite"></div>
 
-  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#ffffff;font:15px/1.7 system-ui,sans-serif;color:#111513;text-align:center;padding:2rem">
+  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg,#ffffff);font:15px/1.7 system-ui,sans-serif;color:var(--ink,#111513);text-align:center;padding:2rem">
     <div><b style="font-size:1.6rem;letter-spacing:.1em">LOOG</b><p id="boot-msg">불러오는 중…</p></div>
   </div>
   <noscript><p style="padding:2rem;font-family:sans-serif">LOOG는 JavaScript가 필요합니다.</p></noscript>

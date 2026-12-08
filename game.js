@@ -18,9 +18,7 @@ export default async function game(ctx) {
   const panel = h('div', { class: 'nav-panel' });
   const root = h('section', { class: 'game-page' },
     h('h1', { class: 'page-h' }, '랜덤 뽑기'),
-    h('p', { class: 'hint game-lead' }, '레버를 당겨 같은 모양을 맞추고, 뽑힌 글을 읽어 보세요.'),
-    isDemo ? h('p', { class: 'demo-note' }, '아직 글이 없어서 샘플 글로 돌아가요.') : null,
-    box, panel,
+            box, panel,
     h('details', { class: 'game-rules' },
       h('summary', {}, '게임 규칙'),
       h('ul', {},
