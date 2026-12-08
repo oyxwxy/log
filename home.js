@@ -62,6 +62,15 @@ export default async function home(ctx) {
   // ── 피드 ──
   const loading = h('p', { class: 'loading' }, '신호 수신 중 ');
   const plane = h('ul', { class: 'plane' });
+  // 카드 어디를 눌러도 글이 열려요(더 보기를 안 눌러도). 링크·버튼·사진 같은 건 제 동작 그대로.
+  // 메인에서는 글이 선택·드래그되지 않아요.
+  plane.addEventListener('click', (e) => {
+    if (e.target.closest('a, button, input, textarea, video, audio')) return;
+    const id = e.target.closest('.card')?.dataset.pid;
+    if (id) location.hash = `#/p/${id}`;
+  });
+  plane.addEventListener('dragstart', (e) => e.preventDefault());
+  plane.addEventListener('selectstart', (e) => e.preventDefault());
   const feed = h('div', { class: 'feed' }, plane);
   const feedWrap = h('div', { class: 'feed-wrap' }, loading, feed);
   const spin = ['|', '/', '-', '\\'];
@@ -100,7 +109,7 @@ export default async function home(ctx) {
             : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
           long ? h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, '더 보기 →')) : null)));
     // 카드 어디를 눌러도 글이 열려요 (링크·버튼·사진 확대 등은 그대로)
-    if (!p.demo) slot.firstChild.addEventListener('click', (e) => { if (!e.target.closest('a, button')) location.hash = `#/p/${p.id}`; });
+    if (!p.demo) slot.firstChild.dataset.pid = p.id; // 클릭은 아래 plane 에서 한 번에 받아요
     n++;
     return slot;
   }

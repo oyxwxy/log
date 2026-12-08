@@ -710,7 +710,8 @@ button.card-ico.copy { top: 0.5rem; right: 0.7rem; }
 button.card-ico.copy:hover, button.deco.post-ico.copy:hover { transform: translateZ(10px) scale(1.12) rotate(-3deg); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 60%, transparent)); }
 button.card-ico.copy:active, button.deco.post-ico.copy:active { transform: translateZ(10px) scale(0.94); }
 button.card-ico.copy:focus-visible, button.deco.post-ico.copy:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 6px; }
-button.deco.post-ico.copy { font: inherit; color: var(--acc); white-space: pre; }
+button.deco.post-ico.copy { font: 400 0.66rem/1 var(--f-mono); letter-spacing: 0; color: var(--acc); white-space: pre; }
+button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; white-space: pre; }
 
 /* 홈 도크: 제목·부제 없이 버튼만 */
 .dock { margin-top: 1rem; }
@@ -773,3 +774,8 @@ button.deco.post-ico.copy { font: inherit; color: var(--acc); white-space: pre; 
 .pin-alt:hover { color: var(--green-d); }
 .pin-alt-form { width: 100%; }
 .pw-box .pinpad { margin: 0.1rem 0; }
+
+/* 메인 타임라인: 카드 어디를 눌러도 글이 열리고, 글은 선택·드래그되지 않아요 */
+.plane .card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.plane .card[data-pid] { cursor: pointer; }
+.plane .card img { -webkit-user-drag: none; user-drag: none; }

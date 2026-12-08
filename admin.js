@@ -5,7 +5,7 @@ import { h, toast, copyText, formatDate, clip } from './util.js';
 import {
   session, isAdmin, getSite, saveSite, SITE_DEFAULT, uploadImage,
   listInvites, createInvite, setInviteMax, inviteLeft, INVITE_MAX_ADMIN,
-  listUsers, setUserRole, setCanInvite, listAllPosts, deletePost,
+  listUsers, setCanInvite, listAllPosts, deletePost,
 } from './store.js';
 import { skinOf, visOf } from './skins.js';
 import { inviteRow } from './invite-ui.js';
@@ -158,14 +158,7 @@ export default async function adminView(ctx) {
           h('div', { class: 'u-main' },
             h('div', { class: 'u-name' }, h('b', {}, u.displayName), admin ? h('span', { class: 'chip role' }, 'ADMIN') : null, me ? h('span', { class: 'chip' }, '나') : null),
             h('small', {}, `${u.createdAt ? formatDate(u.createdAt, false) : ''} 입장 · 코드 ${u.invitedByCode || '-'}`)),
-          share,
-          me ? null : h('button', {
-            class: 'link-btn', type: 'button',
-            async onClick() {
-              const to = admin ? 'member' : 'admin';
-              if (confirm(`${u.displayName} 님을 ${to === 'admin' ? '관리자' : '일반 회원'}으로 바꿀까요?`)) await setUserRole(u.id, to).then(loadUsers).catch(() => toast('실패'));
-            },
-          }, admin ? '관리자 해제' : '관리자로'));
+          share);
       }));
     } catch (e) { console.error(e); userList.replaceChildren(h('li', { class: 'empty' }, '불러오지 못했어요.')); }
   }

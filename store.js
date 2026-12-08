@@ -370,7 +370,6 @@ export async function listUsers() {
   const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(300)));
   return snap.docs.map(withId);
 }
-export const setUserRole = (uid, role) => updateDoc(doc(db, 'users', uid), { role });
 export const setCanInvite = (uid, canInvite) => updateDoc(doc(db, 'users', uid), { canInvite: !!canInvite });
 export const renameUser = (uid, displayName) => updateDoc(doc(db, 'users', uid), { displayName });
 
