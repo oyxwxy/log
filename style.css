@@ -730,28 +730,6 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .modal-card.dragging .drag-handle { cursor: grabbing; }
 .modal.floating .skin-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
 
-/* ───────── 입장 컨테이너: 다이얼 · 슬롯 3D 구역 (호버하면 그 오브젝트만 아스키아트로) ───────── */
-.gate { position: relative; margin: 1.2rem auto 0; max-width: 780px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
-.gate-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.5rem 0.95rem; border-bottom: 1px solid var(--line); font: 400 1.05rem/1.4 var(--f-mono); color: var(--ink-2); }
-.gate-head b { font-weight: 400; letter-spacing: 0.12em; color: var(--green-d); white-space: nowrap; }
-.gate-head span { text-align: right; word-break: keep-all; }
-.gate-stage { position: relative; height: clamp(240px, 38vh, 320px); }
-.gate-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.gate-zone { position: absolute; top: 0; bottom: 0; width: 50%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 0 0.75rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gate-zone[data-i='0'] { left: 0; }
-.gate-zone[data-i='1'] { right: 0; border-left: 1px dashed var(--line); }
-.gate-zone:focus-visible { outline: 2px solid var(--green); outline-offset: -5px; border-radius: 18px; }
-.gate-cap { display: grid; justify-items: center; line-height: 1.25; transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-.gate-cap b { font: 700 0.98rem/1.3 var(--f-display); }
-.gate-cap small { font: 400 1rem var(--f-mono); color: var(--ink-2); transition: color 0.2s; }
-.gate-zone:hover .gate-cap, .gate-zone:focus-visible .gate-cap { transform: translateY(-4px); }
-.gate-zone:hover .gate-cap small, .gate-zone:focus-visible .gate-cap small { color: var(--green-d); }
-.gate-ico { display: none; margin: 0; font: 400 0.9rem/1.1 var(--f-mono); white-space: pre; color: var(--green-d); }
-.gate.no3d .gate-zone { justify-content: center; gap: 0.8rem; }
-.gate.no3d .gate-ico { display: block; }
-.gate.no3d .gate-zone[data-i='1'] .gate-ico { color: var(--pink-d); }
-@media (max-width: 520px) { .gate-head span { display: none; } .gate-cap b { font-size: 0.9rem; } }
-
 /* ───────── 3D 숫자 키패드 (글 비밀번호) ───────── */
 .pinpad { display: grid; justify-items: center; gap: 0.35rem; width: 100%; outline: none; }
 .pinpad:focus-visible .pin-stage { outline: 2px dashed var(--green); outline-offset: 4px; border-radius: 18px; }
@@ -779,3 +757,18 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .plane .card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .plane .card[data-pid] { cursor: pointer; }
 .plane .card img { -webkit-user-drag: none; user-drag: none; }
+
+/* ───────── 히어로 옆 떠다니는 별(다이얼·슬롯) ───────── */
+.hero-3d canvas { touch-action: pan-y; }
+.hero-tip { position: absolute; left: 0; top: 0; display: grid; justify-items: center; line-height: 1.2; padding: 0.15rem 0.6rem; border-radius: 99px; background: color-mix(in srgb, var(--card-solid) 78%, transparent); backdrop-filter: blur(4px); pointer-events: none; white-space: nowrap; opacity: 0.8; transition: opacity 0.25s, background 0.25s; will-change: transform; }
+.hero-tip b { font: 700 0.82rem/1.25 var(--f-display); }
+.hero-tip small { display: none; font: 400 0.95rem var(--f-mono); color: var(--green-d); }
+.hero-tip.on { opacity: 1; background: var(--card-solid); }
+.hero-tip.on small { display: block; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hero-stars { z-index: 2; }
+.hero-stars:not(.sr-only) { position: absolute; right: clamp(1rem, 4vw, 2rem); top: 50%; transform: translateY(-50%); display: flex; gap: 1rem; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
+.hero-star-btn { display: grid; justify-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; border: 0; border-radius: 14px; background: none; color: var(--ink); cursor: pointer; font: 700 0.85rem var(--f-display); }
+.hero-star-btn:focus-visible { outline: 2px solid var(--green); }
+.hero-star-ico { margin: 0; font: 400 0.55rem/1 var(--f-mono); white-space: pre; color: var(--green-d); }
+.hero-star-btn:last-child .hero-star-ico { color: var(--pink-d); }
