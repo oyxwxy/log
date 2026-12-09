@@ -7,7 +7,7 @@ import { getPost, createPost, updatePost, prepareImage, uploadBlob, session, isM
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON, LOCK_ART, LOCK_TAG } from './ascii-art.js';
-import { decoFor, prizeLine, openArticle } from './postlook.js';
+import { decoFor, prizeLine, openArticle, whoVar } from './postlook.js';
 import { unlockText, rememberPw, knownPw, MIN_PW, MAX_PW } from './lock.js';
 import { pinPad, unlockPanel } from './keypad3d.js';
 
@@ -319,8 +319,8 @@ export default async function editor(ctx) {
       bg.setTheme(skin.dark ? 'dark' : 'light');
       document.body.classList.toggle('dark-skin', !!skin.dark);
       skinBtn.textContent = `${skin.glyph} 모양 고르기 · ${skin.name}`;
-      const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${state.accent}` },
-        ...decoFor(skin.id),
+      const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${state.accent};${whoVar(state.anonymous ? '익명' : session.profile?.displayName || '나')}` },
+        ...decoFor(skin.id, null, { accent: state.accent }),
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
           h('div', { class: 'meta' }, h('span', {}, state.anonymous ? '익명' : (session.profile?.displayName || '나')), state.anonymous ? h('span', { class: 'badge' }, '익명') : null, h('time', {}, formatDate(new Date())))),
@@ -400,6 +400,7 @@ export default async function editor(ctx) {
       cardName.textContent = state.anonymous ? '익명' : (session.profile?.displayName || '나');
       card.className = `card preview-card skin-${state.skin}`;
       card.style.setProperty('--acc', state.accent);
+      card.style.setProperty('--who', JSON.stringify(state.anonymous ? '익명' : session.profile?.displayName || '나'));
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (getBody().length > 700 ? ' clip' : '');

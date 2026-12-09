@@ -1,5 +1,5 @@
 // 글 디자인(스킨) 목록 — 에디터의 선택 카드, 글 화면의 클래스, 배경 3D 모양을 한 곳에서 관리합니다.
-// 새 스킨을 추가하려면: 여기에 항목 추가 → css/skins.css 에 .skin-<id> 스타일 → firestore.rules 의 skin 목록에 id 추가.
+// 새 스킨을 추가하려면: 여기에 항목 추가 → style.css 에 .post.skin-<id> / .card.skin-<id> 스타일 → postlook.js decoFor(장식) → excerpt-card.js renderCard(발췌 이미지) → ascii-art.js ICON → firestore.rules 의 skin 목록에 id 추가.
 export const SKINS = [
   { id: 'sticky',   name: '메모지',   desc: '노란 포스트잇 한 장',         shape: 'knot',   dark: false, glyph: '▭' },
   { id: 'paper',    name: '종이학',   desc: '접힌 종이가 펼쳐지며 열림',     shape: 'ico',    dark: false, glyph: '✦' },
@@ -7,6 +7,13 @@ export const SKINS = [
   { id: 'map',      name: '지도',     desc: '접힌 지도 위의 경로',          shape: 'spiral', dark: false, glyph: '⌖' },
   { id: 'slot',     name: '슬롯머신', desc: '레버 달린 기계 프레임',         shape: 'ico',    dark: false, glyph: '♥' },
   { id: 'terminal', name: '터미널',   desc: '검은 화면, 고정폭 글꼴',        shape: 'knot',   dark: true,  glyph: '>_' },
+  // 5차: 레퍼런스 스킨 — 옛날 OS 창 · 색 견본 · 이름표 · 서류철 · 구멍 뚫린 인쇄물 · 채팅창
+  { id: 'win95',     name: '윈도우',     desc: '회색 창 + 파란 제목줄',          shape: 'rings',  dark: false, glyph: '▣' },
+  { id: 'pantone',   name: '팬톤',       desc: '포인트 색이 견본 카드로',        shape: 'knot',   dark: false, glyph: '■' },
+  { id: 'idcard',    name: '멤버카드',   desc: '목걸이 달린 이름표',             shape: 'ico',    dark: false, glyph: '◫' },
+  { id: 'folder',    name: '서류철',     desc: '클립 · 포스트잇 · 도장',         shape: 'spiral', dark: false, glyph: '▤' },
+  { id: 'ticket',    name: '트랙리스트', desc: '구멍 뚫린 종이 + 바코드',        shape: 'ico',    dark: false, glyph: '▥' },
+  { id: 'messenger', name: '메신저',     desc: '옛날 채팅창, 말풍선 대신 한 줄', shape: 'rings',  dark: false, glyph: '☺' },
 ];
 
 export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];

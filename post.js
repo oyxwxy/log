@@ -3,7 +3,7 @@ import { h, mdLite, formatDate, excerpt, setMeta, toast, copyText, postShareUrl 
 import { getPost, deletePost, session, isAdmin, getSite } from './store.js';
 import { skinOf, visOf } from './skins.js';
 import { commentsSection } from './comments.js';
-import { decoFor, prizeLine, openArticle } from './postlook.js';
+import { decoFor, prizeLine, openArticle, whoVar } from './postlook.js';
 import { unlockText, rememberPw, knownPw } from './lock.js';
 import { LOCK_ART } from './ascii-art.js';
 import { unlockPanel } from './keypad3d.js';
@@ -39,9 +39,9 @@ export default async function postView(ctx) {
   const canEdit = !post.demo && session.user && (post.authorUid === session.user.uid || isAdmin());
 
   const bodyEl = h('div', { class: 'post-body md' });
-  const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'}` });
+  const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'};${whoVar(post.anonymous ? '익명' : post.authorName)}` });
   article.append(
-    ...decoFor(skin.id, post.demo ? null : async () => toast((await copyText(url)) ? '링크를 복사했어요' : '복사하지 못했어요')),
+    ...decoFor(skin.id, post.demo ? null : async () => toast((await copyText(url)) ? '링크를 복사했어요' : '복사하지 못했어요'), { accent: post.accent }),
     h('header', { class: 'post-head' },
       h('h1', {}, post.title),
       h('div', { class: 'meta' },

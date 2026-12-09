@@ -152,20 +152,31 @@ function drawItem(g, it) {
 }
 
 // ───────────── 카드 그리기 ─────────────
+const F_TYPE = `'Courier New', Courier, DungGeunMo, Pretendard, 'Malgun Gothic', monospace`;
+
+/** 윈도우 95 식 입체 테두리(바깥 a=[밝은색, 어두운색], 안쪽 b) */
+function bevel(g, x, y, w, hh, a, b) {
+  g.fillStyle = a[0]; g.fillRect(x, y, w - 1, 1); g.fillRect(x, y, 1, hh - 1);
+  g.fillStyle = a[1]; g.fillRect(x, y + hh - 1, w, 1); g.fillRect(x + w - 1, y, 1, hh);
+  if (b) {
+    g.fillStyle = b[0]; g.fillRect(x + 1, y + 1, w - 3, 1); g.fillRect(x + 1, y + 1, 1, hh - 3);
+    g.fillStyle = b[1]; g.fillRect(x + 1, y + hh - 2, w - 2, 1); g.fillRect(x + w - 2, y + 1, 1, hh - 2);
+  }
+}
+
 /**
  * o: 설정(+ text, skin, accent), meta: {title, author, date}, photo: 뒷배경 사진(캔버스) 또는 null, S: 배율
  * 반환: 다 그려진 <canvas>
+ * 좌표는 모두 css px(너비 540 기준) — 카드 위쪽이 y=0 이에요.
  */
 export async function renderCard(o, meta, photo, S) {
   await ensureFonts(o.text + meta.title);
   const skin = o.skin, dark = skin === 'terminal', acc = o.accent || '#1fd17f';
   const hasBd = o.backdrop !== 'none';
   const M = hasBd ? 40 : 24;               // 카드 둘레 여백(뒷배경이 보이는 폭 / 그림자·장식 자리)
-  const CW = BASE_W - M * 2, P = 28, innerW = CW - P * 2;
-  const ink = dark ? '#d9f5e8' : '#111513', ink2 = dark ? '#7aa896' : '#5b6360';
+  const CW = BASE_W - M * 2;
   const mc = newCanvas(2, 2).getContext('2d');
-  const x0 = M + P;
-  const items = [];
+  const items = [], rules = [];
 
   const mk = (t, x, y, hh, font, color, m, sx = 1, ls = 0, group = 'misc') => {
     let w = 0, n = 0;
@@ -174,57 +185,191 @@ export async function renderCard(o, meta, photo, S) {
     return { t, x, y, h: hh, font, color, m, sx, ls, w, group };
   };
 
-  // 본문 줄바꿈
-  const bodyFont = `400 ${o.size}px ${dark ? F_MONO : F_UI}`;
+  // ── 모양별 기본값 ──
+  const K = { r: 18, padL: 28, padR: 28, outTop: 0, outBottom: 0, base: '#ffffff', ink: '#111513', ink2: '#5b6360',
+    bodyFam: F_UI, titleFam: F_DISPLAY, titleSize: 19, titleLH: 26, titleW: 700, icon: 'head', iconColor: acc };
+  switch (skin) {
+    case 'sticky': K.base = mix(acc, 8, '#ffffff'); break;
+    case 'terminal': Object.assign(K, { base: '#0f1713', ink: '#d9f5e8', ink2: '#7aa896', bodyFam: F_MONO }); break;
+    case 'win95': Object.assign(K, { base: '#c3c3c3', r: 0, padL: 24, padR: 24, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 18 }); break;
+    case 'pantone': Object.assign(K, { r: 3, padL: 30, padR: 30, titleFam: F_UI, titleSize: 26, titleLH: 31, titleW: 800, icon: 'block', iconColor: '#ffffff' }); break;
+    case 'idcard': Object.assign(K, { base: '#e6e4de', r: 16, outTop: 46, titleSize: 20, titleLH: 27 }); break;
+    case 'folder': Object.assign(K, { base: '#f3f1ec', r: 5, outTop: 16, outBottom: 14, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 16, titleLH: 24 }); break;
+    case 'ticket': Object.assign(K, { base: '#ecebe3', r: 3, padL: 54, padR: 26, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 20, titleLH: 28, titleW: 400 }); break;
+    case 'messenger': Object.assign(K, { base: '#fffef0', r: 6, padL: 24, padR: 24, titleFam: F_UI, titleSize: 14, icon: 'none' }); break;
+  }
+  const { ink, ink2 } = K;
+  const x0 = M + K.padL, innerW = CW - K.padL - K.padR;
+
+  // ── 본문 줄바꿈 ──
+  const bodyFont = `400 ${o.size}px ${K.bodyFam}`;
   const mBody = measurer(mc, bodyFont);
   const sx = o.sx / 100, ls = (o.ls / 100) * o.size, lhPx = (o.size * o.lh) / 100;
-  const lines = wrapLines(o.text.trim(), innerW, (ch) => mBody(ch) * sx + ls);
+  const adv = (ch) => mBody(ch) * sx + ls;
+  let lines;
+  if (skin === 'messenger') { // 문단마다 “이름 : 말” 한 줄씩, 짝수 번째는 파란 글씨
+    lines = [];
+    o.text.trim().split(/\n+/).filter((s) => s.trim()).forEach((para, i) => {
+      wrapLines(`${i % 2 ? '♡' : ''}${meta.author} : ${para.trim()}`, innerW, adv).forEach((l) => lines.push({ ...l, color: i % 2 ? '#2f6fe0' : ink }));
+    });
+  } else lines = wrapLines(o.text.trim(), innerW, adv);
 
-  // 오른쪽 위 ASCII 아이콘 (글 화면과 같은 것)
+  // ── 아이콘 · 제목 ──
   const icon = ICON[skin] || ICON.sticky;
   const iconFont = `400 8px ${F_MONO}`;
   mc.font = iconFont;
   const iconW = Math.max(0, ...icon.map((l) => mc.measureText(l).width)), iconH = icon.length * 8.5;
-
-  // 제목
-  const titleFont = `700 19px ${F_DISPLAY}`;
+  const titleFont = `${K.titleW} ${K.titleSize}px ${K.titleFam}`;
   const mTitle = measurer(mc, titleFont);
-  const titleLines = o.showTitle && meta.title
-    ? wrapLines(meta.title, innerW - iconW - 16, (ch) => mTitle(ch)).map((l) => l.t).slice(0, 3) : [];
-  const titleH = titleLines.length * 26;
+  const showT = !!(o.showTitle && meta.title);
+  const TLH = K.titleLH;
+  const titleText = skin === 'ticket' ? meta.title.toUpperCase() : skin === 'folder' ? `To: ${meta.title}` : meta.title;
+  const tls = skin === 'ticket' ? 2.8 : 0;
+  const wrapTitle = (width, max = 3) => (showT ? wrapLines(titleText, width, (ch) => mTitle(ch) + tls).map((l) => l.t).slice(0, max) : []);
+  const pushTitle = (ts, x, y, color, center = 0) => ts.forEach((t, i) => {
+    const it = mk(t, x, y + i * TLH, TLH, titleFont, color, mTitle, 1, tls, 'title');
+    if (center) it.x = x + (center - it.w) / 2;
+    items.push(it);
+  });
+  const metaFont = `400 13px ${skin === 'folder' ? F_TYPE : F_MONO}`;
+  const mMeta = measurer(mc, metaFont);
+  const metaText = `${meta.author}  ·  ${meta.date}`;
+  const D = {}; // 그릴 때 쓰는 모양별 자리값
+  let y = 0, iconPos = null, footY = 0, cardH = 0;
+  const bodyStart = (yy) => { y = yy; };
 
-  // ── 세로 배치 (카드 위쪽 = 0) ──
-  let y = P + (dark ? 30 : 0);
-  const headY = y;
-  y += Math.max(titleH, iconH) + 14;
-  const titleW = Math.max(0, ...titleLines.map((t) => mk(t, 0, 0, 0, titleFont, '', mTitle).w));
-  titleLines.forEach((t, i) => items.push(mk(t, x0, headY + i * 26, 26, titleFont, skin === 'dial' ? '#ffffff' : ink, mTitle, 1, 0, 'title')));
-
-  if (dark) {
-    const f = `400 14px ${F_MONO}`;
-    items.push(mk('$ cat excerpt.txt', x0, y, 22, f, acc, measurer(mc, f), 1, 0, 'misc'));
-    y += 28;
+  // ── 세로 배치 (위 → 아래) : 머리 ──
+  switch (skin) {
+    case 'win95': {
+      y = 50; iconPos = { x: M + CW - K.padR - iconW, y };
+      const ts = wrapTitle(innerW - iconW - 16); pushTitle(ts, x0, y, ink);
+      y += Math.max(ts.length * TLH, iconH) + 12; break;
+    }
+    case 'pantone': {
+      D.block = { x: M + 28, y: 28, w: CW - 56, h: 112 };
+      iconPos = { x: D.block.x + D.block.w - 14 - iconW, y: D.block.y + 14 };
+      y = D.block.y + D.block.h + 22;
+      const ts = wrapTitle(innerW); pushTitle(ts, x0, y, '#111513'); y += ts.length * TLH + 4;
+      if (o.showMeta) { items.push(mk(metaText, x0, y, 18, metaFont, ink2, mMeta, 1, 0, 'meta')); y += 18; }
+      y += 14; break;
+    }
+    case 'idcard': {
+      y = 34;
+      const hf = `800 26px ${F_UI}`, mh = measurer(mc, hf);
+      items.push(mk('MEMBER', x0, y, 26, hf, acc, mh, 1, 0, 'title'), mk('CARD', x0, y + 25, 26, hf, acc, mh, 1, 0, 'title'));
+      iconPos = { x: M + CW - K.padR - iconW, y: y + 2 };
+      y += 62;
+      const labF = `400 10px ${F_MONO}`, mLab = measurer(mc, labF), valF = `700 15px ${F_UI}`, mVal = measurer(mc, valF);
+      const row = (label, value, big) => {
+        items.push(mk(label, x0, y, 14, labF, acc, mLab, 1, 1.2, 'misc')); y += 15;
+        const ts = big ? wrapTitle(innerW, 2) : [value];
+        ts.forEach((t) => { items.push(big ? mk(t, x0, y, TLH, titleFont, ink, mTitle, 1, 0, 'title') : mk(t, x0, y, 22, valF, ink, mVal, 1, 0, 'meta')); y += big ? TLH : 22; });
+        rules.push({ x: x0, y: y + 1, w: innerW, c: 'rgba(17,21,19,0.35)' }); y += 12;
+      };
+      if (showT) row('NAME', '', true);
+      if (o.showMeta) { row('BY', meta.author); row('SINCE', meta.date); }
+      y += 4; break;
+    }
+    case 'folder': {
+      y = 30;
+      const nw = innerW - iconW - 18, ts = wrapTitle(nw - 24, 3);
+      D.note = ts.length ? { x: x0 - 8, y: y - 8, w: nw, h: ts.length * TLH + 22 } : null;
+      pushTitle(ts, x0 + 4, y + 2, '#111513');
+      iconPos = { x: M + CW - K.padR - iconW, y: y };
+      y += Math.max(D.note ? D.note.h - 8 : 0, iconH) + 18; break;
+    }
+    case 'ticket': {
+      const tf = `400 11px ${F_MONO}`, mt = measurer(mc, tf);
+      items.push(mk('LOOG RECORDS · ARCHIVE', x0, 14, 16, tf, ink, mt, 1, 2.4, 'misc'));
+      iconPos = { x: M + CW - K.padR - iconW, y: 12 };
+      y = 12 + iconH + 8; D.r1 = y; y += 12;
+      const ts = wrapTitle(innerW, 3); pushTitle(ts, x0, y, ink, innerW); y += ts.length * TLH;
+      if (o.showMeta) {
+        const t = `ARTIST  ${meta.author.toUpperCase()}     DATE  ${meta.date}`;
+        const it = mk(t, x0, y + 4, 18, metaFont, ink2, mMeta, 1, 0.6, 'meta'); it.x = x0 + (innerW - it.w) / 2; items.push(it); y += 24;
+      }
+      y += 10; D.r2 = y; y += 16; break;
+    }
+    case 'messenger': {
+      y = 28 + 22; break;
+    }
+    default: { // 메모지 · 종이학 · 다이얼 · 지도 · 슬롯머신 · 터미널
+      y = 28 + (dark ? 30 : 0);
+      const headY = y;
+      iconPos = { x: M + CW - K.padR - iconW - (skin === 'paper' ? 14 : 0), y };
+      const ts = wrapTitle(innerW - iconW - 16);
+      const titleH = ts.length * TLH;
+      D.titleW = Math.max(0, ...ts.map((t) => mk(t, 0, 0, 0, titleFont, '', mTitle).w)); D.titleH = titleH; D.headY = headY; D.hasTitle = ts.length > 0;
+      pushTitle(ts, x0, headY, skin === 'dial' ? '#ffffff' : ink);
+      y += Math.max(titleH, iconH) + 14;
+      if (dark) {
+        const f = `400 14px ${F_MONO}`;
+        items.push(mk('$ cat excerpt.txt', x0, y, 22, f, acc, measurer(mc, f), 1, 0, 'misc'));
+        y += 28;
+      }
+    }
   }
+
+  // ── 본문 ──
   for (const l of lines) {
     if (l.blank) { y += lhPx * 0.55; continue; }
-    const it = mk(l.t, x0, y, lhPx, bodyFont, ink, mBody, sx, ls, 'body');
+    const it = mk(l.t, x0, y, lhPx, bodyFont, l.color || ink, mBody, sx, ls, 'body');
     if (o.align === 'center') it.x = x0 + (innerW - it.w) / 2;
     items.push(it);
     y += lhPx;
   }
-  let footY = 0;
-  if (o.showMeta) {
-    y += 16; footY = y;
-    const f = `400 13px ${F_MONO}`;
-    items.push(mk(`${meta.author}  ·  ${meta.date}`, x0, y, 18, f, ink2, measurer(mc, f), 1, 0, 'meta'));
-    y += 18;
+
+  // ── 아래쪽(출처 · 장식 자리) ──
+  switch (skin) {
+    case 'win95': {
+      y += 14; D.panel = { x: M + 8, y: 32, w: CW - 16, h: y - 32 }; y += 8;
+      if (o.showMeta) { D.status = { x: M + 8, y, w: CW - 16, h: 22 }; items.push(mk(metaText, M + 14, y + 2, 18, metaFont, '#111513', mMeta, 1, 0, 'meta')); y += 22 + 8; }
+      cardH = Math.ceil(y); break;
+    }
+    case 'pantone': cardH = Math.ceil(y + 14 + 14); break;
+    case 'idcard': {
+      y += 14; D.fr = y;
+      const f = `400 9px ${F_MONO}`, mf = measurer(mc, f);
+      wrapLines('THE HOLDER OF THIS CARD IS AN OFFICIAL MEMBER OF LOOG ARCHIVE', innerW - 64, (ch) => mf(ch) + 0.5).forEach((l, i) =>
+        items.push(mk(l.t, x0, y + 8 + i * 13, 13, f, acc, mf, 1, 0.5, 'misc')));
+      D.stamp = { x: x0 + innerW - 17, y: y + 26 }; y += 56; cardH = Math.ceil(y + 6); break;
+    }
+    case 'folder': {
+      y += 26; footY = y;
+      if (o.showMeta) { items.push(mk(metaText, x0, y, 18, metaFont, ink2, mMeta, 1, 0, 'meta')); }
+      y += 40; cardH = Math.ceil(y); break;
+    }
+    case 'ticket': {
+      y += 14; D.bar = { y, h: 24 }; y += 24 + 6;
+      items.push(mk('NO. 1106  ·  LOOG ARCHIVE', x0, y, 14, `400 9px ${F_MONO}`, ink, measurer(mc, `400 9px ${F_MONO}`), 1, 2, 'misc'));
+      y += 14; cardH = Math.ceil(y + 16); break;
+    }
+    case 'messenger': {
+      y += 16; D.tool = { y, h: 28 }; y += 28;
+      const tf = `400 12px ${F_UI}`;
+      items.push(mk('배경화면      대화저장      닫기', x0, y - 28 + 5, 18, tf, '#4a4630', measurer(mc, tf), 1, 0, 'misc'));
+      if (o.showMeta) {
+        y += 10; D.input = { x: M + 10, y, w: CW - 20, h: 30 };
+        items.push(mk(metaText, M + 18, y + 6, 18, `400 13px ${F_UI}`, ink2, measurer(mc, `400 13px ${F_UI}`), 1, 0, 'meta'));
+        y += 30 + 10;
+      } else y += 6;
+      cardH = Math.ceil(y); break;
+    }
+    default: {
+      if (o.showMeta) {
+        y += 16; footY = y;
+        items.push(mk(metaText, x0, y, 18, metaFont, ink2, mMeta, 1, 0, 'meta'));
+        y += 18;
+      }
+      cardH = Math.ceil(y + 28);
+    }
   }
-  const cardH = Math.ceil(y + P);
 
   // 캔버스 크기 (비율을 정하면 그 높이까지 카드를 가운데에 놓아요)
-  const H = Math.ceil(Math.max(cardH + M * 2, BASE_W * (RATIOS[o.ratio] || 0)));
+  const block = cardH + K.outTop + K.outBottom;
+  const H = Math.ceil(Math.max(block + M * 2, BASE_W * (RATIOS[o.ratio] || 0)));
   S = Math.min(S, 16000 / H);
-  const cardY = Math.round((H - cardH) / 2);
+  const cardY = Math.round((H - block) / 2) + K.outTop;
   const cv = newCanvas(Math.round(BASE_W * S), Math.round(H * S));
   const c = cv.getContext('2d');
 
@@ -232,7 +377,7 @@ export async function renderCard(o, meta, photo, S) {
   const bands = items.filter((it) => it.t.trim()).map((it) => ({ x: it.x - 8, y: it.y + 1, w: it.w + 16, h: it.h - 2 }));
   const region = (g) => {
     if (o.scope === 'text') { g.beginPath(); bands.forEach((b) => rr(g, b.x, b.y, b.w, b.h, 6)); }
-    else cardPath(g, M, 0, CW, cardH, 18, skin === 'paper' ? 28 : 0);
+    else cardPath(g, M, 0, CW, cardH, K.r, skin === 'paper' ? 28 : 0);
   };
   const cardMode = o.scope === 'card';
 
@@ -248,6 +393,13 @@ export async function renderCard(o, meta, photo, S) {
   }
   c.setTransform(S, 0, 0, S, 0, cardY * S);
 
+  // 서류철: 카드 뒤에 겹쳐 쌓인 종이 가장자리
+  if (cardMode && skin === 'folder') {
+    [[3, 6, '#e9e6dd'], [6, 12, '#dedbd1']].forEach(([dx, dy, col]) => {
+      c.fillStyle = col; c.strokeStyle = '#d2cfc4'; c.lineWidth = 1; cardPath(c, M + dx, dy, CW - dx * 2, cardH, 5); c.fill(); c.stroke();
+    });
+  }
+
   // 2) 카드 뒤 블러(뒷배경이 있을 때만 보여요)
   if (bd && o.blur > 0) {
     const bl = blurred(bd, o.blur * S);
@@ -257,11 +409,10 @@ export async function renderCard(o, meta, photo, S) {
   }
 
   // 3) 카드 바탕 (투명도는 바탕·무늬에만 적용, 글자와 장식은 그대로)
-  const base = skin === 'sticky' ? mix(acc, 8, '#ffffff') : dark ? '#0f1713' : '#ffffff';
   c.save();
   c.globalAlpha = o.opacity / 100;
   if (cardMode && o.opacity >= 80) { c.shadowColor = 'rgba(17,21,19,0.22)'; c.shadowBlur = 26; c.shadowOffsetY = 10; }
-  c.fillStyle = base; region(c); c.fill();
+  c.fillStyle = K.base; region(c); c.fill();
   c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
   if (skin === 'map') {
     c.save(); region(c); c.clip();
@@ -270,11 +421,16 @@ export async function renderCard(o, meta, photo, S) {
     for (let gy = 0; gy <= cardH; gy += 26) { c.moveTo(M, gy + 0.5); c.lineTo(M + CW, gy + 0.5); }
     c.stroke(); c.restore();
   }
+  if (cardMode && skin === 'win95') { c.fillStyle = '#ffffff'; c.fillRect(D.panel.x, D.panel.y, D.panel.w, D.panel.h); }
+  if (cardMode && skin === 'messenger') { c.fillStyle = '#f9f0b5'; c.fillRect(M, D.tool.y, CW, D.tool.h); }
   c.restore();
   if (cardMode) {
-    c.save(); c.globalAlpha = Math.max(o.opacity / 100, 0.35);
-    c.strokeStyle = dark ? 'rgba(255,255,255,0.1)' : 'rgba(17,21,19,0.1)'; c.lineWidth = 1; region(c); c.stroke();
-    c.restore();
+    const bc = { terminal: 'rgba(255,255,255,0.1)', ticket: '#1b1d1c', messenger: '#b8b27a', folder: '#d8d4c8', idcard: '#b9bbb6' }[skin] || 'rgba(17,21,19,0.1)';
+    if (skin !== 'win95' && skin !== 'pantone') {
+      c.save(); c.globalAlpha = Math.max(o.opacity / 100, 0.35);
+      c.strokeStyle = bc; c.lineWidth = skin === 'ticket' ? 1.5 : skin === 'messenger' ? 2 : 1; region(c); c.stroke();
+      c.restore();
+    }
   }
 
   // 4) 모양별 장식 (글자 뒤)
@@ -289,9 +445,9 @@ export async function renderCard(o, meta, photo, S) {
     } else if (skin === 'dial') { // 다이얼 구멍 같은 점선 테두리 + 오려붙인 제목
       c.save(); c.strokeStyle = '#c9d3ce'; c.lineWidth = 4; c.lineCap = 'round'; c.setLineDash([0.1, 8]);
       rr(c, M + 7, 7, CW - 14, cardH - 14, 14); c.stroke(); c.restore();
-      if (titleLines.length) {
-        c.save(); c.translate(x0 - 10, headY - 5); c.rotate(-0.012);
-        c.fillStyle = '#111513'; c.fillRect(0, 0, titleW + 22, titleH + 10); c.restore();
+      if (D.hasTitle) {
+        c.save(); c.translate(x0 - 10, D.headY - 5); c.rotate(-0.012);
+        c.fillStyle = '#111513'; c.fillRect(0, 0, D.titleW + 22, D.titleH + 10); c.restore();
       }
     } else if (skin === 'slot') { // 기계 프레임 + 레버
       c.save(); c.lineWidth = 3; c.strokeStyle = acc; cardPath(c, M, 0, CW, cardH, 18); c.stroke();
@@ -306,6 +462,71 @@ export async function renderCard(o, meta, photo, S) {
       c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(M, 30, CW, 1);
       ['#ff4f9a', '#ffd23f', acc].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(M + 20 + i * 16, 15, 4.5, 0, Math.PI * 2); c.fill(); });
       c.restore();
+    } else if (skin === 'win95') { // 회색 창 + 파란 제목줄 + 움푹 들어간 작업 영역
+      bevel(c, M, 0, CW, cardH, ['#ffffff', '#0a0a0a'], ['#dfdfdf', '#808080']);
+      const g = c.createLinearGradient(M + 4, 0, M + CW - 4, 0); g.addColorStop(0, '#00007a'); g.addColorStop(1, '#2f5bd8');
+      c.fillStyle = g; c.fillRect(M + 4, 4, CW - 8, 24);
+      c.font = `700 13px ${F_MONO}`; c.fillStyle = '#ffffff'; c.textBaseline = 'middle'; c.fillText('▣ loog.exe', M + 10, 16.5);
+      const bx = M + CW - 4 - 20, by = 7;
+      c.fillStyle = '#c3c3c3'; c.fillRect(bx, by, 18, 16); bevel(c, bx, by, 18, 16, ['#ffffff', '#0a0a0a'], ['#dfdfdf', '#808080']);
+      c.strokeStyle = '#000'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(bx + 5, by + 4); c.lineTo(bx + 13, by + 12); c.moveTo(bx + 13, by + 4); c.lineTo(bx + 5, by + 12); c.stroke();
+      bevel(c, D.panel.x, D.panel.y, D.panel.w, D.panel.h, ['#808080', '#ffffff'], ['#0a0a0a', '#dfdfdf']);
+      if (D.status) bevel(c, D.status.x, D.status.y, D.status.w, D.status.h, ['#808080', '#ffffff']);
+    } else if (skin === 'pantone') { // 포인트 색 테두리 + 색 견본 + 색 코드
+      c.fillStyle = acc; c.beginPath(); rr(c, M, 0, CW, cardH, 3); c.rect(M + 14, 14, CW - 28, cardH - 28); c.fill('evenodd');
+      c.fillRect(D.block.x, D.block.y, D.block.w, D.block.h);
+      c.font = `400 12px ${F_MONO}`; c.fillStyle = '#ffffff'; c.textBaseline = 'middle';
+      c.fillText(`LOOG® · ${acc.replace('#', '').toUpperCase()}`, D.block.x + 12, D.block.y + D.block.h - 16);
+    } else if (skin === 'idcard') { // 목걸이 줄 + 클립 + 이름표 구멍 + 아래 칸 줄
+      const cx = M + CW / 2;
+      let g = c.createLinearGradient(cx - 14, 0, cx + 14, 0); g.addColorStop(0, '#c9cac6'); g.addColorStop(0.5, '#f0f0ed'); g.addColorStop(1, '#c9cac6');
+      c.fillStyle = g; c.fillRect(cx - 14, -K.outTop, 28, K.outTop - 4);
+      g = c.createLinearGradient(0, -10, 0, 8); g.addColorStop(0, '#f6f6f4'); g.addColorStop(1, '#b3b5b1');
+      c.save(); c.shadowColor = 'rgba(0,0,0,0.25)'; c.shadowBlur = 4; c.shadowOffsetY = 2; c.fillStyle = g; c.beginPath(); rr(c, cx - 19, -10, 38, 18, 4); c.fill(); c.restore();
+      c.strokeStyle = '#8d908c'; c.lineWidth = 1; c.beginPath(); rr(c, cx - 19, -10, 38, 18, 4); c.stroke();
+      c.fillStyle = 'rgba(17,21,19,0.55)'; c.beginPath(); rr(c, cx - 17, 16, 34, 7, 3.5); c.fill();
+      rules.forEach((r) => { c.fillStyle = r.c; c.fillRect(r.x, r.y, r.w, 1); });
+      c.fillStyle = rgba(acc, 0.45); c.fillRect(x0, D.fr, innerW, 1);
+    } else if (skin === 'folder') { // 바인더 클립 + 포스트잇 + 커피 자국
+      c.save(); c.translate(M + 26, -12);
+      c.strokeStyle = '#b9bbc0'; c.lineWidth = 3; c.beginPath(); c.arc(17, 2, 9, Math.PI, 0); c.stroke();
+      c.fillStyle = '#17181a'; c.beginPath(); c.moveTo(0, 0); c.lineTo(34, 0); c.lineTo(29, 26); c.lineTo(5, 26); c.closePath(); c.fill(); c.restore();
+      c.save(); c.translate(M + 64, cardH - 62);
+      c.strokeStyle = 'rgba(177,115,60,0.22)'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, 33, 0.3, 5.8); c.stroke();
+      c.strokeStyle = 'rgba(150,95,45,0.16)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 38, 0, 6.28); c.stroke(); c.restore();
+      if (D.note) {
+        c.save(); c.translate(D.note.x, D.note.y); c.rotate(-0.014);
+        c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = 12; c.shadowOffsetY = 5;
+        c.fillStyle = mix(acc, 34, '#f7f2ec'); c.fillRect(0, 0, D.note.w, D.note.h); c.restore();
+      }
+    } else if (skin === 'ticket') { // 바인더 구멍 + 가는 선 + 바코드
+      for (let hy = 22; hy < cardH - 10; hy += 38) {
+        c.fillStyle = '#c3c0b4'; c.beginPath(); c.arc(M + 22, hy, 7, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#20201f'; c.beginPath(); c.arc(M + 22, hy, 5.2, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = '#1b1d1c'; c.fillRect(x0, D.r1, innerW, 1.5); c.fillRect(x0, D.r2, innerW, 1.5);
+      let seed = [...(meta.title + o.text)].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      for (let bx = x0; bx < x0 + innerW - 4;) {
+        const bw = 1 + Math.floor(rand() * 3), gap = 1 + Math.floor(rand() * 3);
+        c.fillRect(bx, D.bar.y, bw, D.bar.h); bx += bw + gap;
+      }
+    } else if (skin === 'messenger') { // 파란 제목줄 + 버튼 + 연노랑 도구줄
+      const g = c.createLinearGradient(0, 0, 0, 28); g.addColorStop(0, '#4a82e8'); g.addColorStop(1, '#1e4cb0');
+      c.fillStyle = g; c.beginPath(); c.moveTo(M, 28); c.lineTo(M, 6); c.arcTo(M, 0, M + 6, 0, 6); c.lineTo(M + CW - 6, 0); c.arcTo(M + CW, 0, M + CW, 6, 6); c.lineTo(M + CW, 28); c.closePath(); c.fill();
+      c.fillStyle = '#38d66b'; c.beginPath(); c.arc(M + 15, 9.5, 3.4, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(M + 8, 20); c.quadraticCurveTo(M + 15, 8, M + 22, 20); c.fill();
+      c.font = `700 13px ${F_UI}`; c.fillStyle = '#ffffff'; c.textBaseline = 'middle';
+      c.save(); c.beginPath(); c.rect(M + 30, 0, CW - 120, 28); c.clip(); c.fillText(showT ? meta.title : 'LOOG 메신저', M + 30, 14.5); c.restore();
+      [0, 1, 2].forEach((i) => {
+        const bx = M + CW - 64 + i * 20, by = 6;
+        c.fillStyle = '#f4f1d6'; c.strokeStyle = '#7a7440'; c.lineWidth = 1; c.fillRect(bx, by, 18, 16); c.strokeRect(bx + 0.5, by + 0.5, 17, 15);
+        c.strokeStyle = '#333'; c.lineWidth = 1.4; c.beginPath();
+        if (i === 0) { c.moveTo(bx + 5, by + 11); c.lineTo(bx + 13, by + 11); } else if (i === 1) c.rect(bx + 5, by + 4, 8, 7);
+        else { c.moveTo(bx + 5, by + 4); c.lineTo(bx + 13, by + 12); c.moveTo(bx + 13, by + 4); c.lineTo(bx + 5, by + 12); }
+        c.stroke();
+      });
+      c.fillStyle = '#cfc27a'; c.fillRect(M, D.tool.y, CW, 1);
+      if (D.input) { c.fillStyle = '#ffffff'; c.fillRect(D.input.x, D.input.y, D.input.w, D.input.h); c.strokeStyle = '#cfc27a'; c.strokeRect(D.input.x + 0.5, D.input.y + 0.5, D.input.w - 1, D.input.h - 1); }
     }
   }
 
@@ -321,13 +542,14 @@ export async function renderCard(o, meta, photo, S) {
   } else bodyItems.forEach((i) => drawItem(c, i));
 
   // 6) 오른쪽 위 ASCII 아이콘 + 아래쪽 장식
-  c.save();
-  c.font = iconFont; c.fillStyle = acc; c.textBaseline = 'top';
-  const ix = M + CW - P - iconW - (skin === 'paper' ? 14 : 0), iy = P + (dark ? 30 : 0);
-  icon.forEach((l, i) => c.fillText(l, ix, iy + i * 8.5));
-  c.restore();
+  if (iconPos && K.icon !== 'none') {
+    c.save();
+    c.font = iconFont; c.fillStyle = cardMode ? K.iconColor : acc; c.textBaseline = 'top';
+    icon.forEach((l, i) => c.fillText(l, iconPos.x, iconPos.y + i * 8.5));
+    c.restore();
+  }
 
-  if (o.showMeta) {
+  if (o.showMeta && footY) {
     const fy = footY + 9;
     c.save(); c.fillStyle = acc; c.strokeStyle = acc;
     if (skin === 'map') { // 경로 점선 + 핀
@@ -341,6 +563,19 @@ export async function renderCard(o, meta, photo, S) {
     } else if (dark) {
       c.fillRect(x0 + innerW - 9, fy - 7, 9, 14);
     }
+    c.restore();
+  }
+  if (cardMode && skin === 'idcard') { // 동그란 로고 도장
+    c.save(); c.strokeStyle = acc; c.fillStyle = acc; c.lineWidth = 2.2;
+    c.beginPath(); c.arc(D.stamp.x, D.stamp.y, 17, 0, Math.PI * 2); c.stroke();
+    c.font = `italic 800 20px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('l', D.stamp.x, D.stamp.y + 1);
+    c.restore();
+  }
+  if (cardMode && skin === 'folder') { // 빨간 도장
+    c.save(); c.translate(M + CW - 88, cardH - 40); c.rotate(-0.14);
+    c.strokeStyle = 'rgba(208,52,44,0.88)'; c.fillStyle = 'rgba(208,52,44,0.88)'; c.lineWidth = 2.2;
+    c.beginPath(); c.ellipse(0, 0, 62, 20, 0, 0, Math.PI * 2); c.stroke();
+    c.font = `700 14px ${F_TYPE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('A R C H I V E D', 0, 1);
     c.restore();
   }
   return cv;

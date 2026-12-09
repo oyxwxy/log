@@ -3,16 +3,25 @@ import { h, prefersReducedMotion } from './util.js';
 import { ICON } from './ascii-art.js';
 
 /** 스킨별 장식(마스킹 테이프 + ASCII 아이콘) */
-export function decoFor(skinId, onCopy) {
+export function decoFor(skinId, onCopy, opt = {}) {
   const art = (ICON[skinId] || ICON.sticky).join('\n');
+  const hex = String(opt.accent || '#1fd17f').replace('#', '').toUpperCase();
   return [
     skinId === 'sticky' ? h('i', { class: 'deco tape' }) : null,
+    // ── 5차 스킨 장식 (나머지 모양은 style.css 의 ::before/::after 로 그려요) ──
+    skinId === 'pantone' ? h('span', { class: 'deco pt-chip' }, `LOOG® · ${hex}`) : null,
+    skinId === 'idcard' ? [h('i', { class: 'deco id-lanyard' }), h('i', { class: 'deco id-clip' }), h('span', { class: 'deco id-title' }, 'MEMBER\nCARD')] : null,
+    skinId === 'folder' ? [h('i', { class: 'deco fd-stain' }), h('i', { class: 'deco fd-clip' }), h('span', { class: 'deco fd-stamp' }, 'ARCHIVED')] : null,
+    skinId === 'ticket' ? h('span', { class: 'deco tk-top' }, 'LOOG RECORDS · ARCHIVE') : null,
     // 오른쪽 위 아스키아트를 누르면 링크가 복사돼요 (onCopy 가 있을 때)
     onCopy
       ? h('button', { type: 'button', class: 'deco post-ico copy', title: '링크 복사', 'aria-label': '링크 복사', onClick: onCopy }, art)
       : h('pre', { class: 'deco post-ico', 'aria-hidden': 'true' }, art),
-  ].filter(Boolean);
+  ].flat().filter(Boolean);
 }
+
+/** 메신저 스킨이 쓰는 ‘말하는 사람’ 이름 — style 속성에 --who 로 넣어요 */
+export const whoVar = (name) => `--who:${JSON.stringify(String(name || '나').slice(0, 24))}`;
 
 /** 지도 스킨의 맨 아래 한 줄 */
 export const prizeLine = () =>
