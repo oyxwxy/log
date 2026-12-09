@@ -88,6 +88,40 @@ export default async function editor(ctx) {
     const bodyIn = h('textarea', { class: 'body-in', rows: 14, maxlength: 60000, placeholder: '로그를 적어 주세요…' });
     bodyIn.value = initialBody;
 
+    // ── 쓰기 모드: 글쓰기(마크다운 + 도구) / 코드(HTML 한 덩어리) ──
+    // 코드 모드의 글은 ```html 블록 하나로 저장돼서, 글 화면에서 격리된 창(sandbox)으로 그려져요.
+    const FENCE = /^```html\n([\s\S]*)\n```\s*$/;
+    const wrapHtml = (c) => '```html\n' + c.replace(/```/g, '`\u200b``') + '\n```';
+    const codeIn = h('textarea', {
+      class: 'body-in code-in', rows: 16, maxlength: 60000, spellcheck: 'false', wrap: 'off', placeholder: '<div>HTML 을 그대로 적어요…</div>',
+      onKeydown(e) { // Tab = 들여쓰기(칸 2개)
+        if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault(); codeIn.setRangeText('  ', codeIn.selectionStart, codeIn.selectionEnd, 'end'); codeIn.dispatchEvent(new Event('input'));
+      },
+    });
+    let mode = 'md';
+    { const m = initialBody.match(FENCE); if (m && !m[1].includes('```')) { mode = 'code'; codeIn.value = m[1]; } }
+    const getBody = () => (mode === 'code' ? wrapHtml(codeIn.value) : bodyIn.value);
+
+    // ── 임시저장: 이 브라우저에만 저장돼요. 비밀번호 글은 본문이 그대로 남지 않게 저장하지 않아요. ──
+    const DKEY = `loog.draft.${editId || 'new'}`;
+    const draftNote = h('small', { class: 'hint draft-note', 'aria-live': 'polite' });
+    const readDraft = () => { try { return JSON.parse(storage.get(DKEY) || 'null'); } catch (e) { return null; } };
+    const noPlaceholder = (t) => t.replace(/!\[사진\]\(https:\/\/uploading\.invalid\/[^)]*\)\n?/g, '');
+    let published = false;
+    const canDraft = () => !(original?.locked || state.lock);
+    function saveDraft(manual = false) {
+      if (published) return;
+      if (!canDraft()) { if (manual) toast('비밀번호 글은 임시저장하지 않아요(본문이 이 브라우저에 그대로 남아서요).', 3600); return; }
+      const d = { t: titleIn.value, b: noPlaceholder(bodyIn.value), c: codeIn.value, m: mode, at: Date.now() };
+      if (!d.t.trim() && !d.b.trim() && !d.c.trim()) { storage.set(DKEY, ''); draftNote.textContent = ''; return; }
+      storage.set(DKEY, JSON.stringify(d));
+      draftNote.textContent = `임시저장됨 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
+      if (manual) toast('임시저장했어요');
+    }
+    const autoDraft = debounce(() => saveDraft(false), 800);
+    [titleIn, bodyIn, codeIn].forEach((el) => el.addEventListener('input', autoDraft));
+
     const insert = (text) => {
       const a = bodyIn.selectionStart ?? bodyIn.value.length;
       const b = bodyIn.selectionEnd ?? a;
@@ -99,6 +133,55 @@ export default async function editor(ctx) {
       const mid = bodyIn.value.slice(bodyIn.selectionStart, bodyIn.selectionEnd) || '텍스트';
       insert(l + mid + r);
     };
+
+    // 여러 줄을 고르면 줄마다 따로 감싸요(글자색·배경은 한 줄 안에서만 먹어요)
+    const wrapLines = (l, r) => {
+      const sel = bodyIn.value.slice(bodyIn.selectionStart, bodyIn.selectionEnd) || '텍스트';
+      insert(sel.split('\n').map((ln) => (ln.trim() ? l + ln + r : ln)).join('\n'));
+    };
+    const stripInline = (t) => t
+      .replace(/\[\[(?:c|bg):#[0-9a-fA-F]{3,8}\]\]|\[\[\/(?:c|bg)\]\]/g, '')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1$2')
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/(?<!!)\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1');
+    const stripBlock = (t) => t.replace(/^(#{1,3}\s+|>\s?|[-*]\s+)/, '');
+    // 서식 지우기: 한 줄 안의 일부를 골랐으면 그 부분의 굵게·기울임·색·링크만, 아니면 고른(또는 커서가 있는) 줄들의 서식 전부.
+    // 코드 블록(```)과 사진은 건드리지 않아요.
+    function clearFmt() {
+      const v = bodyIn.value;
+      let a = bodyIn.selectionStart, b = bodyIn.selectionEnd, out;
+      if (a !== b && !v.slice(a, b).includes('\n')) out = stripInline(v.slice(a, b));
+      else {
+        a = v.slice(0, a).lastIndexOf('\n') + 1;
+        const e = v.indexOf('\n', b); b = e < 0 ? v.length : e;
+        let fence = (v.slice(0, a).match(/^```/gm) || []).length % 2 === 1;
+        out = v.slice(a, b).split('\n').map((ln) => {
+          if (/^```/.test(ln.trim())) { fence = !fence; return ln; }
+          return fence || /^!\[/.test(ln.trim()) ? ln : stripBlock(stripInline(ln));
+        }).join('\n');
+      }
+      bodyIn.focus(); bodyIn.setRangeText(out, a, b, 'select');
+      bodyIn.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('서식을 지웠어요');
+    }
+
+    // 글자색 · 배경 팔레트
+    const PALETTE = ['#1fd17f', '#0b8f55', '#ff4f9a', '#d6246f', '#ff8a3d', '#f2c200', '#3b82f6', '#7c5cff', '#111111', '#6b7280', '#ffffff', '#ffe6f0'];
+    let palPop = null;
+    const onPalOut = (e) => { if (palPop && !palPop.contains(e.target) && !e.target.closest('.tool-color')) closePal(); };
+    function closePal() { palPop?.remove(); palPop = null; document.removeEventListener('pointerdown', onPalOut, true); }
+    function openPal(btn, tag) {
+      const again = palPop?.dataset.tag === tag;
+      closePal();
+      if (again) return;
+      const apply = (hex) => { closePal(); wrapLines(`[[${tag}:${hex}]]`, `[[/${tag}]]`); };
+      palPop = h('div', { class: 'pal-pop', role: 'dialog', 'aria-label': tag === 'c' ? '글자색' : '배경색', 'data-tag': tag },
+        h('div', { class: 'pal-grid' }, ...PALETTE.map((c) => h('button', { type: 'button', class: 'pal-sw', style: `background:${c}`, 'aria-label': c, onClick() { apply(c); } }))),
+        h('label', { class: 'pal-custom' }, h('input', { type: 'color', value: '#ff4f9a', onChange(e) { apply(e.target.value); } }), h('small', { class: 'hint' }, '직접 고르기')));
+      palPop.style.left = `${Math.max(0, btn.offsetLeft - 40)}px`;
+      toolbarWrap.append(palPop);
+      document.addEventListener('pointerdown', onPalOut, true);
+    }
 
     // 사진: 편집이 끝나면 바로 글에 자리를 넣고, 업로드는 뒤에서 진행해요 (기다리는 동안 계속 쓸 수 있어요)
     const pending = new Map(); // id → 진행률(0~1)
@@ -155,19 +238,63 @@ export default async function editor(ctx) {
         } }, '본문에 넣기')),
       asciiOut, fileAscii);
 
-    const tool = (label, title, fn) => h('button', { class: 'tool', type: 'button', title, 'aria-label': title, onClick: fn }, label);
+    const tool = (label, title, fn, cls = '') => h('button', { class: ('tool ' + cls).trim(), type: 'button', title, 'aria-label': title, onClick(e) { fn(e.currentTarget); } }, label);
     const toolbar = h('div', { class: 'toolbar' },
       tool('B', '굵게', () => wrapSel('**')), tool('i', '기울임', () => wrapSel('*')),
       tool('H', '제목', () => insert('\n# ')), tool('“”', '인용', () => insert('\n> ')),
       tool('•', '목록', () => insert('\n- ')), tool('↗', '링크', () => insert('[텍스트](https://)')),
       h('span', { class: 'tool-sep' }),
+      tool('A', '글자색', (b) => openPal(b, 'c'), 'tool-color tool-c'), tool('가', '배경색(형광펜)', (b) => openPal(b, 'bg'), 'tool-color tool-bg'),
+      tool('Tx', '서식 지우기', clearFmt),
+      h('span', { class: 'tool-sep' }),
       tool('사진', '사진', () => fileImg.click()),
       tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
+      tool('</>', 'HTML 블록 넣기', () => insert('\n```html\n<div style="padding:12px;border-radius:12px;background:#e9fff4">HTML 을 여기에 적어요</div>\n```\n')),
+      h('span', { class: 'tool-sep' }),
+      tool('임시저장', '임시저장', () => saveDraft(true)),
       fileImg);
+    const toolbarWrap = h('div', { class: 'toolbar-wrap' }, toolbar);
+
+    // 모드 전환
+    const mdBtn = h('button', { type: 'button', role: 'radio', onClick() { setMode('md'); } }, '글쓰기');
+    const codeBtn = h('button', { type: 'button', role: 'radio', onClick() { setMode('code'); } }, '코드(HTML)');
+    const modeSeg = h('div', { class: 'seg mode-seg', role: 'radiogroup', 'aria-label': '쓰기 모드' }, mdBtn, codeBtn);
+    const codeHint = h('small', { class: 'hint code-hint' }, '코드 모드: HTML 을 그대로 적어요. 스크립트는 실행되지 않고, 글 안에서 격리된 창으로 보여요. 저장할 땐 지금 보이는 모드의 내용이 올라가요.');
+    function paintMode() {
+      toolbarWrap.hidden = bodyIn.hidden = mode === 'code';
+      codeIn.hidden = codeHint.hidden = mode !== 'code';
+      mdBtn.classList.toggle('on', mode === 'md'); codeBtn.classList.toggle('on', mode === 'code');
+      mdBtn.setAttribute('aria-checked', String(mode === 'md')); codeBtn.setAttribute('aria-checked', String(mode === 'code'));
+      if (mode === 'code') { asciiPanel.hidden = true; closePal(); }
+    }
+    function setMode(m) {
+      if (m === mode) return;
+      if (m === 'code' && bodyIn.value.trim() && !codeIn.value.trim()) toast('글쓰기 모드의 글은 그대로 보관돼요. 코드 모드에선 HTML 한 덩어리를 써요.', 3600);
+      if (m === 'md' && codeIn.value.trim()) toast('코드는 그대로 보관돼요. 저장할 땐 지금 보이는 모드의 내용이 올라가요.', 3600);
+      mode = m; paintMode(); autoDraft();
+      (m === 'code' ? codeIn : bodyIn).focus({ preventScroll: true });
+    }
+    paintMode();
+
+    // 임시저장된 글 불러오기 안내
+    const draftBar = h('div', { class: 'draft-bar', hidden: true, role: 'status' });
+    {
+      const d = readDraft();
+      const differs = d && (d.t !== titleIn.value || d.b !== bodyIn.value || (d.c && d.c !== codeIn.value));
+      if (d && (d.t?.trim() || d.b?.trim() || d.c?.trim()) && differs && canDraft()) {
+        const when = new Date(d.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        draftBar.hidden = false;
+        draftBar.replaceChildren(h('span', {}, `임시저장된 글이 있어요 · ${when}`),
+          h('button', { class: 'chip-btn', type: 'button', onClick() {
+            titleIn.value = d.t || ''; bodyIn.value = d.b || ''; codeIn.value = d.c || ''; mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
+          } }, '불러오기'),
+          h('button', { class: 'chip-btn', type: 'button', onClick() { storage.set(DKEY, ''); draftBar.hidden = true; } }, '지우기'));
+      }
+    }
 
     const nextFrom1 = h('button', { class: 'btn big', type: 'button', onClick() { go(2); } }, '다음 →');
     const step1 = h('div', { class: 'step' },
-      h('section', { class: 'panel-card' }, titleIn, toolbar, upStat, asciiPanel, bodyIn),
+      h('section', { class: 'panel-card' }, titleIn, modeSeg, draftBar, toolbarWrap, codeHint, upStat, asciiPanel, bodyIn, codeIn, draftNote),
       h('div', { class: 'wiz-nav' },
         h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'),
         h('span', { class: 'grow' }), nextFrom1));
@@ -196,7 +323,7 @@ export default async function editor(ctx) {
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
           h('div', { class: 'meta' }, h('span', {}, state.anonymous ? '익명' : (session.profile?.displayName || '나')), state.anonymous ? h('span', { class: 'badge' }, '익명') : null, h('time', {}, formatDate(new Date())))),
-        h('div', { class: 'post-body md', html: mdLite(bodyIn.value) }));
+        h('div', { class: 'post-body md', html: mdLite(getBody()) }));
       if (skin.id === 'map') article.append(prizeLine());
       prevWrap.replaceChildren(article);
       if (animate) openArticle(article, skin.id); else article.classList.add('open');
@@ -254,7 +381,7 @@ export default async function editor(ctx) {
       pwBox.hidden = !state.lock;
       pad.setNote(original?.locked && state.password && !pad.value ? '그대로 두면 지금 비밀번호가 유지돼요' : '');
     };
-    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, () => state.lock, (v) => { state.lock = v; drawPw(); drawCard(); if (v) setTimeout(() => pad.focus(), 0); });
+    const lockRow = toggleRow(`${LOCK_TAG} 비밀번호 걸기`, () => state.lock, (v) => { state.lock = v; if (v) storage.set(DKEY, ''); drawPw(); drawCard(); if (v) setTimeout(() => pad.focus(), 0); });
     const anonRow = toggleRow('[?] 익명으로 쓰기', () => state.anonymous, (v) => { state.anonymous = v; drawCard(); });
     const cmtRow = toggleRow('댓글 받기', () => state.comments, (v) => { state.comments = v; });
     const reactRow = toggleRow('반응 받기', () => state.reactions, (v) => { state.reactions = v; });
@@ -274,8 +401,8 @@ export default async function editor(ctx) {
       card.style.setProperty('--acc', state.accent);
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
-      cardBody.className = 'md body' + (bodyIn.value.length > 700 ? ' clip' : '');
-      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(bodyIn.value);
+      cardBody.className = 'md body' + (getBody().length > 700 ? ' clip' : '');
+      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(getBody(), { embed: false });
     }
 
     const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');
@@ -303,7 +430,7 @@ export default async function editor(ctx) {
         else return toast('키패드로 비밀번호를 눌러 주세요.');
       }
       const data = {
-        title: titleIn.value, body: bodyIn.value, skin: state.skin, visibility: state.visibility, accent: state.accent,
+        title: titleIn.value, body: getBody(), skin: state.skin, visibility: state.visibility, accent: state.accent,
         noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
@@ -313,6 +440,7 @@ export default async function editor(ctx) {
         if (original) { await updatePost(editId, original, data); toast('저장했어요'); }
         else { id = await createPost(data); toast('올렸어요'); }
         if (password) rememberPw(id, password);
+        published = true; storage.set(DKEY, '');
         navigate(`/p/${id}`);
       } catch (err) {
         console.error(err);
@@ -352,6 +480,8 @@ export default async function editor(ctx) {
     setTimeout(() => (original ? bodyIn : titleIn).focus({ preventScroll: true }), 0);
 
     cleanup = () => {
+      saveDraft(false);
+      closePal();
       pad.destroy();
       closeSkinPicker();
       document.body.classList.remove('dark-skin');

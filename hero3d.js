@@ -8,6 +8,7 @@ const GREEN = 0x1fd17f;
 const PINK = 0xff4f9a;
 const KINDS = ['dial', 'slot'];
 const NAMES = [['다이얼', '번호로 글 찾기'], ['슬롯', '랜덤 뽑기']];
+const R_CORE = 2.0; // 행성(코어+링) 반지름
 const R_STAR = 4.1; // 별 모델의 반지름(모델 단위) — 호버 판정·아스키 변환 범위에 써요
 
 export async function createHero(box, { onOpen = () => {} } = {}) {
@@ -41,6 +42,12 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
   const band = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 40), gloss(PINK));
   band.rotation.x = Math.PI / 2;
   core.add(band);
+
+  // 행성(코어+링) 호버 판정용 보이지 않는 구 — 별 층(1)에 둬서 레이캐스트에 잡혀요
+  const coreHit = new THREE.Mesh(new THREE.SphereGeometry(R_CORE, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  coreHit.layers.set(1);
+  root.add(coreHit);
+  let coreMorph = 0;
 
   // 궤도 3개: 0° / +60° / -60° 로 대칭 배치 (삐뚤게 흩뿌리지 않음)
   const tilts = [0, Math.PI / 3, -Math.PI / 3];
@@ -83,7 +90,7 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
   const atlas = makeAtlas(THREE);
   const uniforms = {
     uBase: { value: null }, uStars: { value: null }, uSmall: { value: null }, uAtlas: { value: atlas },
-    uGrid: { value: new THREE.Vector2(80, 30) }, uC0: { value: new THREE.Vector4(0, 0, 0, 0) }, uC1: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uGrid: { value: new THREE.Vector2(80, 30) }, uC0: { value: new THREE.Vector4(0, 0, 0, 0) }, uC1: { value: new THREE.Vector4(0, 0, 0, 0) }, uC2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uN: { value: RAMP.length }, uTime: { value: 0 }, uDark: { value: 0 }, uAspect: { value: 2 },
   };
   const quadScene = new THREE.Scene();
@@ -141,8 +148,9 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(stars.map((s) => s.hit), false)[0];
-    return hit ? stars.findIndex((s) => s.hit === hit.object) : -1;
+    const targets = [...stars.map((s) => s.hit), coreHit];
+    const hit = ray.intersectObjects(targets, false)[0];
+    return hit ? targets.indexOf(hit.object) : -1; // 0 다이얼 · 1 슬롯 · 2 행성
   };
   let hov = -1, ptr = 'mouse', hoverFromDom = -1;
   const setHov = (i) => { hov = i; canvas.style.cursor = i >= 0 ? 'pointer' : ''; };
@@ -152,6 +160,7 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
   const onCanvasClick = (e) => {
     const i = pick(e);
     if (i < 0) return;
+    if (i === 2) { punch = 1; return; } // 행성은 눌러서 통통 튀어요
     if (ptr === 'touch') { setHov(i); setTimeout(() => { if (!dead) { onOpen(KINDS[i]); setHov(-1); } }, 380); }
     else onOpen(KINDS[i]);
   };
@@ -196,6 +205,12 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
       s.morph = reduce ? (hov === i ? 1 : 0) : s.morph + ((hov === i ? 1 : 0) - s.morph) * (1 - Math.exp(-dt * (hov === i ? 4.2 : 6)));
       if (s.morph < 0.002) s.morph = 0;
     });
+    // 행성: 호버하면 별 층으로 옮겨 그려서 그 부분만 아스키로 녹아요 (평소엔 궤도와 같은 층이라 앞뒤가 정확해요)
+    coreMorph = reduce ? (hov === 2 ? 1 : 0) : coreMorph + ((hov === 2 ? 1 : 0) - coreMorph) * (1 - Math.exp(-dt * (hov === 2 ? 4.2 : 6)));
+    if (coreMorph < 0.002) coreMorph = 0;
+    const coreLayer = coreMorph > 0 ? 1 : 0;
+    if (core.layers.mask !== (1 << coreLayer)) core.traverse((o) => o.layers.set(coreLayer));
+
     // 다이얼: 가끔 원판이 슬쩍 돌아가요 / 슬롯: 릴이 돌고 레버가 당겨져요
     const cyc = t % 6;
     dial.disc.rotation.z = cyc < 1.2 ? -Math.sin((cyc / 1.2) * Math.PI) * 0.7 : 0;
@@ -213,17 +228,21 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
       const cx = v3.x * 0.5 + 0.5, cy = v3.y * 0.5 + 0.5;
       const rad = (R_STAR * s.scale * 1.08) / visH;
       (i === 0 ? uniforms.uC0 : uniforms.uC1).value.set(cx, cy, rad, s.morph);
-      const sy = (1 - cy) * H + rad * H + 4;
+      const above = wide && i === 0; // 넓은 화면: 다이얼 이름표는 위, 슬롯은 아래 — 둘이 겹치지 않게
+      const sy = above ? (1 - cy) * H - rad * H - 4 : (1 - cy) * H + rad * H + 4;
       const tx = Math.min(Math.max(cx * W, 56), W - 56); // 이름표가 화면 밖으로 안 잘리게
-      s.tip.style.transform = `translate(${tx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, 0)`;
+      s.tip.style.transform = `translate(${tx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, ${above ? '-100%' : '0'})`;
       s.tip.classList.toggle('on', hov === i);
     });
+    // 행성 원 영역
+    core.getWorldPosition(v3); v3.project(camera);
+    uniforms.uC2.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5, (R_CORE * root.scale.x * 1.05) / visH, coreMorph);
     uniforms.uTime.value = t;
     uniforms.uDark.value = document.documentElement.dataset.theme === 'dark' ? 1 : 0;
 
     camera.layers.set(0); renderer.setRenderTarget(rtBase); renderer.clear(); renderer.render(scene, camera);
     camera.layers.set(1); renderer.setRenderTarget(rtStars); renderer.clear(); renderer.render(scene, camera);
-    if (stars[0].morph > 0 || stars[1].morph > 0) { renderer.setRenderTarget(rtSmall); renderer.clear(); renderer.render(scene, camera); }
+    if (stars[0].morph > 0 || stars[1].morph > 0 || coreMorph > 0) { renderer.setRenderTarget(rtSmall); renderer.clear(); renderer.render(scene, camera); }
     renderer.setRenderTarget(null); renderer.clear(); renderer.render(quadScene, quadCam);
   };
   raf = requestAnimationFrame(loop);

@@ -57,8 +57,8 @@ export const rememberPw = (id, pw) => known.set(id, pw);
 export const knownPw = (id) => known.get(id) || '';
 export const forgetPw = (id) => known.delete(id);
 
-// 비밀번호는 숫자만(3D 키패드로 입력). 숫자만이라 경우의 수가 적어서, 암호문을 가진 사람이 대입으로 풀어 볼 수 있어요 → 6자리 이상으로 둬요.
+// 비밀번호는 숫자만(3D 키패드로 입력). 숫자만이라 경우의 수가 적어서, 암호문을 가진 사람이 대입으로 풀어 볼 수 있어요 → 가능하면 6자리 이상을 권해요(지금은 4자리부터 허용).
 // (예전에 만든 문자 비밀번호 글은 열기 화면의 '예전 비밀번호' 칸으로 열 수 있어요.)
-export const MIN_PW = 6;
+export const MIN_PW = 4;
 export const MAX_PW = 12;
 export const isPin = (s) => /^\d+$/.test(String(s));

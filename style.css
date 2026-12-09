@@ -772,3 +772,28 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .hero-star-btn:focus-visible { outline: 2px solid var(--green); }
 .hero-star-ico { margin: 0; font: 400 0.55rem/1 var(--f-mono); white-space: pre; color: var(--green-d); }
 .hero-star-btn:last-child .hero-star-ico { color: var(--pink-d); }
+
+/* ───────── 메인: 마퀴와 글 목록 사이 간격 ───────── */
+.hero { margin-bottom: clamp(1.8rem, 5vw, 2.8rem); }
+
+/* ───────── 글쓰기: 모드 · 팔레트 · 서식 · 임시저장 · HTML 블록 ───────── */
+.mode-seg { margin: 0.2rem 0 0.4rem; }
+.code-hint { display: block; margin: 0.3rem 0; }
+.code-in { white-space: pre; overflow: auto; tab-size: 2; font-size: 0.95rem; line-height: 1.5; }
+.toolbar-wrap { position: relative; }
+.tool-c { color: var(--pink-d); font-weight: 700; }
+.tool-bg { background: linear-gradient(transparent 55%, rgba(255, 220, 0, 0.55) 55%), var(--tint-2); }
+.pal-pop { position: absolute; z-index: 20; top: calc(100% - 0.5rem); padding: 0.6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card-solid); box-shadow: var(--shadow); display: grid; gap: 0.5rem; }
+.pal-grid { display: grid; grid-template-columns: repeat(6, 26px); gap: 6px; }
+.pal-sw { width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, 0.18); cursor: pointer; padding: 0; }
+.pal-sw:hover { transform: scale(1.12); }
+.pal-custom { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.pal-custom input { width: 34px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.draft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.8rem; margin: 0.4rem 0; border-radius: 12px; background: color-mix(in srgb, var(--green) 12%, transparent); font: 400 1.05rem var(--f-mono); color: var(--ink-2); }
+.draft-bar[hidden] { display: none; }
+.draft-note { display: block; min-height: 1.1em; text-align: right; }
+.md mark.hl { padding: 0 0.15em; border-radius: 3px; color: inherit; }
+.html-block { margin: 0.9rem 0; }
+.html-block iframe { display: block; width: 100%; height: 280px; border: 1px solid var(--line); border-radius: 12px; background: #fff; resize: vertical; overflow: auto; }
+.html-block details { margin-top: 0.3rem; }
+.html-block summary { cursor: pointer; color: var(--ink-2); font: 400 1rem var(--f-mono); }

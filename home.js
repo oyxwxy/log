@@ -117,7 +117,7 @@ export default async function home(ctx) {
           locked || showTitle ? h('h3', {}, title) : null,
           locked
             ? h('p', { class: 'locked-note' }, '[#]')
-            : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '') }),
+            : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '', { embed: false }) }),
           long ? h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, '더 보기 →')) : null)));
     // 카드 어디를 눌러도 글이 열려요 (링크·버튼·사진 확대 등은 그대로)
     if (!p.demo) slot.firstChild.dataset.pid = p.id; // 클릭은 아래 plane 에서 한 번에 받아요

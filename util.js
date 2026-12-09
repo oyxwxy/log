@@ -152,6 +152,9 @@ export const textUnits = (str) => [...String(str)].reduce((a, ch) => a + (ch.cha
 // ───────────── tiny markdown ─────────────
 function inline(src) {
   let t = esc(src);
+  // 글자색 [[c:#hex]]글[[/c]] · 배경(형광펜) [[bg:#hex]]글[[/bg]] — hex 색만 받아서 안전해요
+  t = t.replace(/\[\[c:(#[0-9a-fA-F]{3,8})\]\]([\s\S]*?)\[\[\/c\]\]/g, '<span style="color:$1">$2</span>');
+  t = t.replace(/\[\[bg:(#[0-9a-fA-F]{3,8})\]\]([\s\S]*?)\[\[\/bg\]\]/g, '<mark class="hl" style="background:$1">$2</mark>');
   t = t.replace(/!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/g, (_, a, u) => `<img src="${u}" alt="${a}" loading="lazy">`);
   t = t.replace(
     /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
@@ -218,8 +221,10 @@ function blocks(text) {
   return out.join('\n');
 }
 
-/** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, `코드`, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록 */
-export function mdLite(src) {
+/** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, `코드`, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록,
+ *  [[c:#hex]]글자색[[/c]], [[bg:#hex]]배경[[/bg]], ```html 블록(격리된 창에서 그려져요 — 스크립트·폼·외부 이동은 막혀 있어요).
+ *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳). */
+export function mdLite(src, { embed = true } = {}) {
   const text = String(src ?? '').replace(/\r\n/g, '\n');
   return text
     .split(/(```[\s\S]*?```)/g)
@@ -232,7 +237,12 @@ export function mdLite(src) {
           lang = m[1];
           inner = inner.slice(m[0].length);
         } else inner = inner.replace(/^\n/, '');
-        return `<pre class="${lang === 'ascii' ? 'ascii-art' : 'code'}">${esc(inner.replace(/\n$/, ''))}</pre>`;
+        const code = inner.replace(/\n$/, '');
+        if (lang === 'html' && embed) {
+          // sandbox="" = 스크립트·폼·팝업·같은 출처 접근 전부 금지. srcdoc 은 esc 로 속성에서 빠져나갈 수 없게 해요.
+          return `<figure class="html-block"><iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" title="HTML 블록" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#222}body{padding:10px}img{max-width:100%}</style>` + code)}"></iframe><details><summary>코드 보기</summary><pre class="code">${esc(code)}</pre></details></figure>`;
+        }
+        return `<pre class="${lang === 'ascii' ? 'ascii-art' : 'code'}">${esc(code)}</pre>`;
       }
       return blocks(part);
     })

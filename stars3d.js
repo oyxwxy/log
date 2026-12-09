@@ -6,12 +6,12 @@ const PINK = 0xff4f9a;
 
 export const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 // 별(다이얼·슬롯)만 따로 그린 층(uStars)을 배경 층(uBase) 위에 얹고, 마우스를 올린 별의 원 안에서만 셀을 아스키 문자로 바꿔요.
-// uC0 / uC1 = (중심 uv.x, 중심 uv.y, 반지름(세로 uv 단위), 변환 정도 0→1)
+// uC0 / uC1 / uC2 (다이얼 / 슬롯 / 행성) = (중심 uv.x, 중심 uv.y, 반지름(세로 uv 단위), 변환 정도 0→1)
 export const FRAG = `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D uBase; uniform sampler2D uStars; uniform sampler2D uSmall; uniform sampler2D uAtlas;
-  uniform vec2 uGrid; uniform vec4 uC0; uniform vec4 uC1; uniform float uN; uniform float uTime; uniform float uDark; uniform float uAspect;
+  uniform vec2 uGrid; uniform vec4 uC0; uniform vec4 uC1; uniform vec4 uC2; uniform float uN; uniform float uTime; uniform float uDark; uniform float uAspect;
   float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 enc(vec3 c){ return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
   void main(){
@@ -21,11 +21,13 @@ export const FRAG = `
     vec2 cuv = (cell + 0.5) / uGrid;
     vec2 d0 = vec2((cuv.x - uC0.x) * uAspect, cuv.y - uC0.y);
     vec2 d1 = vec2((cuv.x - uC1.x) * uAspect, cuv.y - uC1.y);
+    vec2 d2 = vec2((cuv.x - uC2.x) * uAspect, cuv.y - uC2.y);
     float in0 = step(length(d0), uC0.z) * step(0.001, uC0.w);
     float in1 = step(length(d1), uC1.z) * step(0.001, uC1.w);
-    if (in0 + in1 > 0.5) {
-      float m = in0 > 0.5 ? uC0.w : uC1.w;
-      float dist = (in0 > 0.5 ? length(d0) / uC0.z : length(d1) / uC1.z);
+    float in2 = step(length(d2), uC2.z) * step(0.001, uC2.w);
+    if (in0 + in1 + in2 > 0.5) {
+      float m = in0 > 0.5 ? uC0.w : (in1 > 0.5 ? uC1.w : uC2.w);
+      float dist = in0 > 0.5 ? length(d0) / uC0.z : (in1 > 0.5 ? length(d1) / uC1.z : length(d2) / uC2.z);
       float th = hash(cell) * 0.45 + dist * 0.85;
       float lim = m * 1.45;
       if (th < lim) {
