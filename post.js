@@ -7,6 +7,7 @@ import { decoFor, prizeLine, openArticle } from './postlook.js';
 import { unlockText, rememberPw, knownPw } from './lock.js';
 import { LOCK_ART } from './ascii-art.js';
 import { unlockPanel } from './keypad3d.js';
+import { attachExcerpt } from './excerpt-card.js';
 
 export default async function postView(ctx) {
   const { bg, navigate } = ctx;
@@ -94,16 +95,19 @@ export default async function postView(ctx) {
       try { showBody(await unlockText(post.body, post.enc, saved)); } catch (e) { lockUi(); }
     } else lockUi();
   } else showBody(post.body);
+  // 글에서 문장을 드래그하면 뜨는 '발췌 이미지' 버튼 + 아래 버튼
+  const xc = attachExcerpt({ bodyEl, post });
   // 수정/삭제 (링크 복사는 오른쪽 위 아스키아트를 눌러요)
-  const share = canEdit ? h('div', { class: 'post-actions' },
-    h('a', { class: 'btn ghost', href: `/edit/${post.id}`, 'data-link': '' }, '수정'),
-    h('button', {
+  const share = h('div', { class: 'post-actions' },
+    canEdit ? h('a', { class: 'btn ghost', href: `/edit/${post.id}`, 'data-link': '' }, '수정') : null,
+    canEdit ? h('button', {
       class: 'btn ghost danger', type: 'button',
       async onClick() {
         if (!confirm('이 로그를 삭제할까요? 되돌릴 수 없어요.')) return;
         try { await deletePost(post.id); toast('삭제했어요'); navigate('/'); } catch (e) { toast('삭제하지 못했어요.'); }
       },
-    }, '삭제')) : null;
+    }, '삭제') : null,
+    h('button', { class: 'btn ghost', type: 'button', title: '글에서 문장을 드래그해도 돼요', onClick: () => xc.openFromButton() }, '발췌 이미지'));
 
   const back = h('a', { class: 'back', href: '/', 'data-link': '' }, '← 목록으로');
 
@@ -116,6 +120,7 @@ export default async function postView(ctx) {
     el: root,
     destroy() {
       pinUi?.destroy();
+      xc.destroy();
       comments?.destroy?.();
       document.body.classList.remove('dark-skin');
       bg.setTheme('light');

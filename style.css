@@ -808,3 +808,36 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .md .al-r { text-align: right; }
 .md ol { padding-left: 1.4em; margin: 0.6em 0; }
 .md del { opacity: 0.6; }
+
+/* ── 발췌 이미지 (excerpt-card.js) ── */
+.xc-float { position: fixed; z-index: 75; padding: 0.35rem 0.95rem; border: 0; border-radius: 99px; background: var(--ink); color: var(--on-ink); font: 400 1.05rem/1.4 var(--f-mono); white-space: nowrap; cursor: pointer; box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.5); animation: fade 0.15s both; }
+.xc-float:hover { background: var(--green-d); }
+.xc-card { width: min(980px, 100%); }
+.xc-body { display: grid; gap: 1rem; padding-top: 0.4rem; }
+.xc-left { min-width: 0; position: sticky; top: -0.4rem; z-index: 3; align-self: start; display: grid; gap: 0.5rem; background: var(--card-solid); padding: 0.2rem 0 0.4rem; }
+.xc-stage { display: grid; place-items: center; padding: 0.7rem; border-radius: 14px; overflow: auto; max-height: 40dvh; background: conic-gradient(var(--tint-2) 25%, transparent 0 50%, var(--tint-2) 0 75%, transparent 0) 0 0 / 16px 16px, var(--card-solid); border: 1px solid var(--line); }
+.xc-stage canvas { display: block; max-width: 100%; height: auto; max-height: calc(40dvh - 1.4rem); object-fit: contain; }
+.xc-hint { min-height: 0; margin: 0; font-size: 0.95rem; } .xc-hint:empty { display: none; }
+.xc-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.xc-controls { min-width: 0; display: grid; gap: 1rem; align-content: start; }
+.xc-sec { display: grid; gap: 0.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 14px; }
+.xc-sec h3 { margin: 0; font: 700 1rem var(--f-display); }
+.xc-sec textarea { min-height: 6.5rem; font-size: 0.95rem; }
+.xc-count { justify-self: end; margin-top: -0.3rem; font: 400 0.9rem var(--f-mono); }
+.xc-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; min-height: 30px; }
+.xc-row .xc-l { flex: none; width: 5.6rem; font: 400 1rem var(--f-mono); color: var(--ink-2); }
+.xc-row input[type='range'] { flex: 1 1 120px; width: auto; min-width: 90px; }
+.xc-row output { flex: none; width: 3.6rem; text-align: right; font: 400 1rem var(--f-mono); }
+.xc-reset { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--tint-2); color: var(--ink-2); cursor: pointer; font: inherit; } .xc-reset:hover { background: rgba(31, 209, 127, 0.16); color: var(--green-d); }
+.xc-seg { margin: 0; flex: 1 1 auto; }
+.xc-seg button { padding: 0.25rem 0.75rem; }
+.xc-sw { justify-content: space-between; } .xc-sw .xc-l { width: auto; }
+.xc-color { width: 38px; height: 30px; padding: 2px; border-radius: 8px; cursor: pointer; flex: none; }
+.xc-dot { flex: none; width: 26px; height: 26px; border: 3px solid var(--card-solid); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.xc-pick { padding: 0.2rem 0.8rem; font-size: 0.95rem; }
+.xc-sec .skin-chips { padding: 0; }
+@media (min-width: 860px) {
+  .xc-body { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .xc-stage { max-height: 68dvh; } .xc-stage canvas { max-height: calc(68dvh - 1.4rem); }
+  .xc-left { top: 0; }
+}
