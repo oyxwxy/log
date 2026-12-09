@@ -162,22 +162,34 @@ function inline(src) {
   );
   t = t
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
   return t;
 }
 
+// 표: | 머리 | 머리 |  다음 줄이 |:--|:-:|--:| 꼴이면 표예요 (GFM). 셀 안에서도 굵게·색·링크가 먹고, \| 로 세로선 글자를 쓸 수 있어요.
+const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').replace(/\\\|/g, '\u0001').split('|').map((c) => c.replace(/\u0001/g, '|').trim());
+const isSepRow = (line) => /\|/.test(line) && /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(line);
+function renderTable(head, aligns, rows) {
+  const cls = (i) => (aligns[i] === 'c' ? ' class="al-c"' : aligns[i] === 'r' ? ' class="al-r"' : '');
+  const cell = (tag, c, i) => `<${tag}${cls(i)}>${inline(c)}</${tag}>`;
+  const th = `<tr>${head.map((c, i) => cell('th', c, i)).join('')}</tr>`;
+  const tr = rows.map((r) => `<tr>${head.map((_, i) => cell('td', r[i] ?? '', i)).join('')}</tr>`).join('');
+  return `<div class="table-wrap"><table><thead>${th}</thead><tbody>${tr}</tbody></table></div>`;
+}
+
 function blocks(text) {
   const out = [];
   let para = [];
-  let list = null;
+  let list = null; // { t: 'ul' | 'ol', items: [] }
   let quote = [];
   const flushP = () => {
     if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
     para = [];
   };
   const flushL = () => {
-    if (list) out.push(`<ul>${list.map((i) => `<li>${inline(i)}</li>`).join('')}</ul>`);
+    if (list) out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.t}>`);
     list = null;
   };
   const flushQ = () => {
@@ -189,14 +201,30 @@ function blocks(text) {
     flushL();
     flushQ();
   };
-  for (const raw of text.split('\n')) {
-    const line = raw.trimEnd();
+  const pushItem = (t, item) => {
+    flushP();
+    flushQ();
+    if (list && list.t !== t) flushL();
+    (list = list || { t, items: [] }).items.push(item);
+  };
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
     if (!line.trim()) {
       flushAll();
       continue;
     }
     let m;
-    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+    if (line.includes('|') && i + 1 < lines.length && isSepRow(lines[i + 1])) {
+      flushAll();
+      const head = splitRow(line);
+      const aligns = splitRow(lines[i + 1]).map((c) => (c.startsWith(':') && c.endsWith(':') ? 'c' : c.endsWith(':') ? 'r' : ''));
+      const rows = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(splitRow(lines[i++]));
+      i -= 1;
+      out.push(renderTable(head, aligns, rows));
+    } else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
       flushAll();
       const n = m[1].length + 1;
       out.push(`<h${n}>${inline(m[2])}</h${n}>`);
@@ -207,11 +235,9 @@ function blocks(text) {
       flushP();
       flushL();
       quote.push(m[1]);
-    } else if ((m = line.match(/^[-*]\s+(.*)$/))) {
-      flushP();
-      flushQ();
-      (list = list || []).push(m[1]);
-    } else {
+    } else if ((m = line.match(/^[-*]\s+(.*)$/))) pushItem('ul', m[1]);
+    else if ((m = line.match(/^\d+[.)]\s+(.*)$/))) pushItem('ol', m[1]);
+    else {
       flushL();
       flushQ();
       para.push(line);
@@ -221,7 +247,7 @@ function blocks(text) {
   return out.join('\n');
 }
 
-/** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, `코드`, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록,
+/** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, ~~취소선~~, `코드`, 표(GFM), 1. 번호 목록, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록,
  *  [[c:#hex]]글자색[[/c]], [[bg:#hex]]배경[[/bg]], ```html 블록(격리된 창에서 그려져요 — 스크립트·폼·외부 이동은 막혀 있어요).
  *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳). */
 export function mdLite(src, { embed = true } = {}) {

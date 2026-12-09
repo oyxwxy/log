@@ -797,3 +797,14 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .html-block iframe { display: block; width: 100%; height: 280px; border: 1px solid var(--line); border-radius: 12px; background: #fff; resize: vertical; overflow: auto; }
 .html-block details { margin-top: 0.3rem; }
 .html-block summary { cursor: pointer; color: var(--ink-2); font: 400 1rem var(--f-mono); }
+
+/* 마크다운 표 · 번호 목록 · 취소선 */
+.md .table-wrap { overflow-x: auto; margin: 0.9rem 0; -webkit-overflow-scrolling: touch; }
+.md table { border-collapse: collapse; min-width: 100%; width: max-content; font-size: 0.95em; }
+.md th, .md td { padding: 0.45rem 0.8rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md th { background: var(--tint-2); font-weight: 700; white-space: nowrap; }
+.md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--tint-2) 45%, transparent); }
+.md .al-c { text-align: center; }
+.md .al-r { text-align: right; }
+.md ol { padding-left: 1.4em; margin: 0.6em 0; }
+.md del { opacity: 0.6; }

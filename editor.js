@@ -249,6 +249,7 @@ export default async function editor(ctx) {
       h('span', { class: 'tool-sep' }),
       tool('사진', '사진', () => fileImg.click()),
       tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
+      tool('표', '표 넣기', () => insert('\n| 제목 | 제목 |\n|:--|:-:|\n| 내용 | 내용 |\n| 내용 | 내용 |\n')),
       tool('</>', 'HTML 블록 넣기', () => insert('\n```html\n<div style="padding:12px;border-radius:12px;background:#e9fff4">HTML 을 여기에 적어요</div>\n```\n')),
       h('span', { class: 'tool-sep' }),
       tool('임시저장', '임시저장', () => saveDraft(true)),
