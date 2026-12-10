@@ -8,6 +8,7 @@ import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
 import { SKINS } from './skins.js';
 import { ICON } from './ascii-art.js';
 import { whoVar } from './postlook.js';
+import { openExcerptDialog, closeExcerptDialog } from './excerpt-card.js';
 
 // 입장 구역(왼쪽 → 오른쪽) — 둘 다 팝업(모달)으로 열려요. id 는 nav3d.js 의 BUILDERS 와 같아요.
 const DOCK = [
@@ -53,7 +54,14 @@ export default async function home(ctx) {
       onClick() { openModal(d.id); },
       onFocus() { hero3d?.setHover(i); },
       onBlur() { hero3d?.setHover(-1); },
-    }, h('pre', { class: 'hero-star-ico', 'aria-hidden': 'true' }, (ICON[d.id] || ICON.dial).join('\n')), h('span', {}, d.label))));
+    }, h('pre', { class: 'hero-star-ico', 'aria-hidden': 'true' }, (ICON[d.id] || ICON.dial).join('\n')), h('span', {}, d.label))),
+    // 행성 = 기본 발췌기 (글 없이 아무 글이나 이미지 카드로)
+    h('button', {
+      type: 'button', class: 'hero-star-btn', 'aria-label': '발췌 이미지 만들기 · 아무 글이나 카드 이미지로',
+      onClick() { openExcerpt(); },
+      onFocus() { hero3d?.setHover(2); },
+      onBlur() { hero3d?.setHover(-1); },
+    }, h('pre', { class: 'hero-star-ico', 'aria-hidden': 'true' }, (ICON.sticky || []).join('\n')), h('span', {}, '발췌')));
   const hero = h('header', { class: 'hero' }, stage, starBtns,
     h('div', { class: 'hero-copy' },
       h('pre', { class: 'ascii-logo', 'aria-label': 'LOOG' }, LOGO),
@@ -63,11 +71,16 @@ export default async function home(ctx) {
   function mountHero() {
     if (hero3d) return;
     const my = ++heroToken;
-    createHero(stage, { onOpen: (id) => openModal(id) }).then((r) => {
+    createHero(stage, { onOpen: (id) => (id === 'excerpt' ? openExcerpt() : openModal(id)) }).then((r) => {
       if (!alive || my !== heroToken) { r.destroy(); return; }
       hero3d = r;
       if (!r.ok) starBtns.classList.remove('sr-only');
     });
+  }
+  // 기본 발췌기: 글을 고르지 않고도 열려요(내 스킨·포인트 색을 기억해서 이어 써요)
+  function openExcerpt() {
+    closeModal();
+    openExcerptDialog({ post: { authorName: session.profile?.displayName || '나', accent: session.profile?.accent }, text: '' });
   }
   function unmountHero() { heroToken++; hero3d?.destroy(); hero3d = null; }
 
@@ -236,7 +249,7 @@ export default async function home(ctx) {
     destroy() {
       alive = false; cancelAnimationFrame(raf); clearInterval(spinner); clearTimeout(redraw);
       removeEventListener('pointermove', onMove);
-      unsub?.(); offSession?.(); hero3d?.destroy(); closeModal();
+      unsub?.(); offSession?.(); hero3d?.destroy(); closeModal(); closeExcerptDialog();
     },
   };
 }

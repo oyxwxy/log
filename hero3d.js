@@ -1,6 +1,6 @@
 // 홈 상단의 실제 3D 오브젝트 — 광택 있는 초록 코어 + 핑크 링, 위성들이 정확한 궤도로 계속 돕니다.
 // 그 옆에 다이얼 · 슬롯머신이 항성(별)처럼 떠다녀요. 별에 마우스를 올리면 그 별만 셀 단위로 아스키아트로 녹아 바뀌고(stars3d.js 쉐이더),
-// 누르면 onOpen('dial' | 'slot') 이 불려서 팝업이 열려요.
+// 누르면 onOpen('dial' | 'slot') 이 불려서 팝업이 열려요. 행성을 누르면 onOpen('excerpt') — 기본 발췌기예요.
 import { RAMP, VERT, FRAG, makeAtlas, makeDial, makeSlot } from './stars3d.js';
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -160,7 +160,7 @@ export async function createHero(box, { onOpen = () => {} } = {}) {
   const onCanvasClick = (e) => {
     const i = pick(e);
     if (i < 0) return;
-    if (i === 2) { punch = 1; return; } // 행성은 눌러서 통통 튀어요
+    if (i === 2) { punch = 1; onOpen('excerpt'); return; } // 행성은 통통 튀고, 기본 발췌기(발췌 이미지 만들기)가 열려요
     if (ptr === 'touch') { setHov(i); setTimeout(() => { if (!dead) { onOpen(KINDS[i]); setHov(-1); } }, 380); }
     else onOpen(KINDS[i]);
   };

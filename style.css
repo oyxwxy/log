@@ -1025,3 +1025,25 @@ pre.ascii-art { overflow-x: auto; }
 .fs-sm { font-size: 0.8rem; } .fs-lg { font-size: 1.05rem; }
 .fs-card input[type='range'] { width: 100%; }
 @media (max-width: 520px) { .fs-remote { right: 0.6rem; bottom: 0.8rem; } }
+
+/* ═════════ 7차: 발췌 — 기본 발췌기 · 미리보기에서 바로 고치기 · 플로팅 도구줄 ═════════ */
+.xc-prev { position: relative; }
+.xc-cv { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.xc-cv canvas { cursor: text; }
+.xc-stage.editing .xc-cv canvas { cursor: default; }
+.xc-edit { position: absolute; z-index: 3; margin: 0; padding: 0; border: 1px dashed var(--green); border-radius: 2px; background: transparent; outline: 0; resize: none; overflow: hidden;
+  min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; caret-color: var(--green-d); box-shadow: 0 0 0 4px rgba(31, 209, 127, 0.14); }
+.xc-edit::selection { background: rgba(31, 209, 127, 0.35); }
+.xc-fbar { position: absolute; z-index: 8; left: 50%; top: 0.5rem; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2rem; width: max-content; max-width: calc(100% - 0.8rem);
+  padding: 0.3rem 0.45rem; border-radius: 16px; background: rgba(17, 21, 19, 0.94); color: #fff; box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.55); }
+.xc-fbar[hidden] { display: none; }
+.xc-fgrip { padding: 0 0.3rem; color: rgba(255, 255, 255, 0.6); cursor: grab; touch-action: none; user-select: none; font-size: 1.05rem; line-height: 1.6; }
+.xc-fbar.dragging .xc-fgrip { cursor: grabbing; }
+.xc-fsep { width: 1px; height: 1.2rem; margin: 0 0.15rem; background: rgba(255, 255, 255, 0.22); }
+.xc-fb { min-width: 1.9rem; height: 1.9rem; padding: 0 0.45rem; border: 0; border-radius: 99px; background: rgba(255, 255, 255, 0.12); color: #fff; font: 700 0.8rem var(--f-display); cursor: pointer; white-space: nowrap; }
+.xc-fb:hover { background: rgba(31, 209, 127, 0.55); }
+.xc-fb.pri { background: var(--green); color: #07130d; } .xc-fb.pri:hover { background: #4be3a0; }
+.xc-fb.done { background: #fff; color: #111513; }
+.xc-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.xc-sec > input[type='text'] { font-size: 0.95rem; }
+.xc-tip { text-align: center; margin: -0.1rem 0 0; }
