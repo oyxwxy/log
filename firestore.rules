@@ -76,7 +76,7 @@ service cloud.firestore {
     function validPost(d) {
       return d.keys().hasOnly(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
                                'ogTitle', 'ogDesc', 'ogImage', 'accent', 'createdAt', 'updatedAt',
-                               'noComments', 'noReactions', 'anonymous', 'locked', 'enc', 'hideText', 'hideImages'])
+                               'noComments', 'noReactions', 'anonymous', 'locked', 'enc', 'hideText', 'hideImages', 'speakers'])
         && d.keys().hasAll(['title', 'body', 'skin', 'visibility', 'authorUid', 'authorName',
                             'ogTitle', 'ogDesc', 'ogImage', 'createdAt', 'updatedAt'])
         && str(d.title, 1, 120)
@@ -94,6 +94,7 @@ service cloud.firestore {
         && (!('anonymous' in d) || d.anonymous is bool)
         && (!('hideText' in d) || d.hideText is bool)
         && (!('hideImages' in d) || d.hideImages is bool)
+        && (!('speakers' in d) || (d.speakers is list && d.speakers.size() <= 6))
         && (!('locked' in d) || d.locked is bool)
         && (!('enc' in d) || (d.enc is map && d.enc.keys().hasOnly(['v', 'salt', 'iv'])
                               && str(d.enc.salt, 1, 64) && str(d.enc.iv, 1, 64)))

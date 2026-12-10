@@ -70,7 +70,7 @@ export default async function postView(ctx) {
 
   // 본문 그리기 — 비밀번호 글이면 잠금 화면 → 풀면 본문
   const showBody = (text) => {
-    bodyEl.innerHTML = mdLite(text, { veil: !!post.hideImages });
+    bodyEl.innerHTML = mdLite(text, { veil: !!post.hideImages, speakers: post.speakers });
     mountComments();
   };
   let pinUi = null;

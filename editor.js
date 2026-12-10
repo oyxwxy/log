@@ -2,7 +2,7 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl } from './util.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
@@ -81,6 +81,7 @@ export default async function editor(ctx) {
       anonymous: !!original?.anonymous,
       hideText: !!original?.hideText,
       hideImages: !!original?.hideImages,
+      speakers: Array.isArray(original?.speakers) ? original.speakers.slice(0, 6).map(String) : [],
     };
     if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
     if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
@@ -199,7 +200,7 @@ export default async function editor(ctx) {
     function saveDraft(manual = false) {
       if (published) return;
       if (!canDraft()) { if (manual) toast('비밀번호 글은 임시저장하지 않아요(본문이 이 브라우저에 그대로 남아서요).', 3600); return; }
-      const d = { t: titleIn.value, b: noPlaceholder(serialize()), c: codeIn.value, m: mode, at: Date.now() };
+      const d = { t: titleIn.value, b: noPlaceholder(serialize()), c: codeIn.value, m: mode, sp: state.speakers.slice(), at: Date.now() };
       if (!d.t.trim() && !d.b.trim() && !d.c.trim()) { storage.set(DKEY, ''); draftNote.textContent = ''; return; }
       storage.set(DKEY, JSON.stringify(d));
       draftNote.textContent = `임시저장됨 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
@@ -362,6 +363,51 @@ export default async function editor(ctx) {
       draw();
     }
 
+    // ── 말머리(여러 개) · 대사 · 말풍선 ──
+    //  대사: 줄 전체를 따옴표로 감싸요  "안녕"  /  연인: "안녕"   → 메신저 스킨에서 앞에 말머리가 붙어요
+    //  말풍선: 줄 맨 앞에 @이름  →  @연인 안녕!  (첫 번째 말머리는 오른쪽 · 나머지는 왼쪽)
+    let spPop = null;
+    const onSpKey = (e) => { if (e.key === 'Escape') closeSpeakers(); };
+    function closeSpeakers() { spPop?.remove(); spPop = null; document.removeEventListener('keydown', onSpKey); }
+    const cleanName = (v) => String(v).replace(/[\s:："“”@]/g, '').slice(0, 12);
+    function openSpeakers(mode) {
+      closeSpeakers();
+      const selS = bodyIn.selectionStart ?? bodyIn.value.length, selE = bodyIn.selectionEnd ?? selS; // 팝업을 열면 선택이 풀리니 미리 기억
+      const list = h('div', { class: 'spk-list' });
+      const place = (name, idx) => {
+        bodyIn.focus(); bodyIn.setSelectionRange(selS, selE);
+        const v = bodyIn.value, mid = v.slice(selS, selE);
+        if (mode === 'say') insert(`${idx === 0 ? '' : name + ': '}"${mid || '대사'}"`);
+        else insert(`${selS === 0 || v[selS - 1] === '\n' ? '' : '\n'}@${name} ${mid.replace(/\n+/g, ' ') || '내용'}\n`);
+        autoDraft(); closeSpeakers();
+      };
+      const draw = () => list.replaceChildren(...(state.speakers.length ? state.speakers.map((name, i) => h('span', { class: 'spk-chip' },
+        h('button', { type: 'button', class: 'spk-pick', title: `${name} 로 넣기`, onClick() { place(name, i); } },
+          h('i', { class: 'spk-dot', style: { background: SPEAKER_COLORS[i % 6] } }), name),
+        h('button', { type: 'button', class: 'spk-x', 'aria-label': `${name} 지우기`, title: '말머리 지우기', onClick() { state.speakers.splice(i, 1); autoDraft(); draw(); } }, '✕')))
+        : [h('small', { class: 'hint' }, '아직 말머리가 없어요. 아래에서 추가해 주세요.')]));
+      const add = (raw) => {
+        const n = cleanName(raw ?? input.value);
+        if (!n) return;
+        if (state.speakers.includes(n)) { toast('이미 있는 말머리예요.'); return; }
+        if (state.speakers.length >= 6) { toast('말머리는 6개까지예요.'); return; }
+        state.speakers.push(n); input.value = ''; autoDraft(); draw();
+      };
+      const input = h('input', { type: 'text', maxlength: 12, placeholder: '새 말머리 이름 (예: 나, 연인)', 'aria-label': '새 말머리 이름',
+        onKeydown(e) { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+      const quick = h('div', { class: 'spk-list' }, ...['나', '상대'].map((n) => h('button', { type: 'button', class: 'chip-btn', onClick() { add(n); } }, `+ ${n}`)));
+      const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, mode === 'say' ? '“ ” 대사 — 누구의 말인가요?' : '💬 말풍선 — 누가 말하나요?'),
+        h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSpeakers }, '✕'));
+      const card = h('div', { class: 'modal-card spk-card', role: 'dialog', 'aria-label': '말머리 고르기' }, head,
+        list, h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
+        h('small', { class: 'hint' }, '말머리는 글마다 6개까지 만들 수 있고, 첫 번째가 기본(글쓴이)이에요. 이름을 고르면 글에 들어가요. 대사는 줄 전체를 따옴표로 감싸고(연인: "안녕"), 말풍선은 줄 맨 앞에 @이름 을 써요. 메신저 스킨에서는 대사 줄 앞에만 말머리가 붙어요.'));
+      spPop = h('div', { class: 'modal sheet', onClick(e) { if (e.target === spPop) closeSpeakers(); } }, card);
+      document.body.append(spPop);
+      document.addEventListener('keydown', onSpKey);
+      draw();
+      setTimeout(() => (state.speakers.length ? card.querySelector('.spk-pick') : input)?.focus({ preventScroll: true }), 0);
+    }
+
     const tool = (label, title, fn, cls = '') => h('button', { class: ('tool ' + cls).trim(), type: 'button', title, 'aria-label': title, onClick(e) { fn(e.currentTarget); } }, label);
     const toolbar = h('div', { class: 'toolbar' },
       tool('B', '굵게', () => wrapSel('**')), tool('i', '기울임', () => wrapSel('*')),
@@ -377,6 +423,8 @@ export default async function editor(ctx) {
       tool('</>', 'HTML 블록 넣기(따로 접어 두는 칸)', () => insertBlock('html', '<div style="padding:12px;border-radius:12px;background:#e9fff4">HTML 을 여기에 적어요</div>')),
       tool('{ }', '코드 블록 넣기(따로 접어 두는 칸)', () => insertBlock('code', '')),
       tool('↩', '이전 글 인용', () => openQuote()),
+      tool('❝', '대사 넣기 — 말머리 고르기(메신저 스킨에서 앞에 말머리가 붙어요)', () => openSpeakers('say')),
+      tool('💬', '말풍선 넣기 — 말하는 사람 고르기', () => openSpeakers('bubble')),
       h('span', { class: 'tool-sep' }),
       tool('임시저장', '임시저장', () => saveDraft(true)),
       fileImg);
@@ -392,7 +440,7 @@ export default async function editor(ctx) {
       codeIn.hidden = codeHint.hidden = mode !== 'code';
       mdBtn.classList.toggle('on', mode === 'md'); codeBtn.classList.toggle('on', mode === 'code');
       mdBtn.setAttribute('aria-checked', String(mode === 'md')); codeBtn.setAttribute('aria-checked', String(mode === 'code'));
-      if (mode === 'code') { asciiPanel.hidden = true; closePal(); closeQuote(); }
+      if (mode === 'code') { asciiPanel.hidden = true; closePal(); closeQuote(); closeSpeakers(); }
     }
     function setMode(m) {
       if (m === mode) return;
@@ -413,7 +461,7 @@ export default async function editor(ctx) {
         draftBar.hidden = false;
         draftBar.replaceChildren(h('span', {}, `임시저장된 글이 있어요 · ${when}`),
           h('button', { class: 'chip-btn', type: 'button', onClick() {
-            titleIn.value = d.t || ''; loadMd(d.b || ''); codeIn.value = d.c || ''; mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
+            titleIn.value = d.t || ''; loadMd(d.b || ''); codeIn.value = d.c || ''; if (Array.isArray(d.sp)) state.speakers = d.sp.slice(0, 6).map(String); mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
           } }, '불러오기'),
           h('button', { class: 'chip-btn', type: 'button', onClick() { storage.set(DKEY, ''); draftBar.hidden = true; } }, '지우기'));
       }
@@ -451,7 +499,7 @@ export default async function editor(ctx) {
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
           h('div', { class: 'meta' }, h('span', {}, state.anonymous ? '익명' : (session.profile?.displayName || '나')), state.anonymous ? h('span', { class: 'badge' }, '익명') : null, h('time', {}, formatDate(new Date())))),
-        h('div', { class: 'post-body md', html: mdLite(getBody(), { veil: state.hideImages }) }));
+        h('div', { class: 'post-body md', html: mdLite(getBody(), { veil: state.hideImages, speakers: state.speakers }) }));
       if (skin.id === 'map') article.append(prizeLine());
       prevWrap.replaceChildren(article);
       if (animate) openArticle(article, skin.id); else article.classList.add('open');
@@ -533,7 +581,7 @@ export default async function editor(ctx) {
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (getBody().length > 700 ? ' clip' : '');
-      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : state.hideText ? '<p class="hint">[~] 미리보기를 가린 글이에요</p>' : mdLite(getBody(), { embed: false, hideImages: state.hideImages });
+      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : state.hideText ? '<p class="hint">[~] 미리보기를 가린 글이에요</p>' : mdLite(getBody(), { embed: false, hideImages: state.hideImages, speakers: state.speakers });
     }
 
     const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');
@@ -563,7 +611,7 @@ export default async function editor(ctx) {
       }
       const data = {
         title: titleIn.value, body: getBody(), skin: state.skin, visibility: state.visibility, accent: state.accent,
-        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, hideText: state.hideText, hideImages: state.hideImages, password,
+        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, hideText: state.hideText, hideImages: state.hideImages, speakers: state.speakers.slice(0, 6), password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
       saveBtn.disabled = true;
@@ -615,6 +663,7 @@ export default async function editor(ctx) {
       saveDraft(false);
       closePal();
       closeQuote();
+      closeSpeakers();
       pad.destroy();
       closeSkinPicker();
       document.body.classList.remove('dark-skin');

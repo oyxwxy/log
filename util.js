@@ -179,14 +179,53 @@ function renderTable(head, aligns, rows) {
   return `<div class="table-wrap"><table><thead>${th}</thead><tbody>${tr}</tbody></table></div>`;
 }
 
+// 대사 한 줄: 줄 전체가 따옴표로 감싸이면 ‘대사’예요.  "안녕"   /   연인: "안녕"  (이름: 이 있으면 그 사람의 말머리)
+//  1=앞부분(이름·여는 따옴표) 2=이름 3=대사 4=닫는 따옴표
+export const SAY_RE = /^(\s*(?:([^\s:："“”@]{1,12})\s*[:：]\s*)?["“])(.+?)(["”]\s*)$/;
+// 말풍선 한 줄:  @이름 하고 싶은 말
+export const BUBBLE_RE = /^@([^\s@:："“”]{1,12})\s+(.+)$/;
+export const SPEAKER_COLORS = ['#111513', '#2f6fe0', '#e0368a', '#1a9e5a', '#7a4fe0', '#e07a1a'];
+/** 말머리 목록(글마다 최대 6개) — 목록 순서가 색·말풍선 쪽을 정해요(첫 번째 = 글쓴이 = 오른쪽/검정) */
+let SPK = { list: [], seen: new Map(), def: '' };
+const makeSpk = (list) => {
+  const l = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 6);
+  return { list: l, seen: new Map(), def: l[0] || '' };
+};
+/** 이름 → { who, s } (s = 0~5 색 번호). 이름이 없으면 첫 번째 말머리(없으면 글쓴이) */
+export function speakerOf(name, spk = SPK) {
+  const k = name || spk.def;
+  if (!k) return { who: '', s: 0 };
+  let i = spk.list.indexOf(k);
+  if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.list.length + spk.seen.size); i = spk.seen.get(k); }
+  return { who: k, s: i % 6 };
+}
+/** 문단 한 줄이 대사면 말머리 정보가 붙은 span 으로, 아니면 보통 글로 */
+function sayLine(line) {
+  const m = line.match(SAY_RE);
+  const open = m ? m[1].trim().slice(-1) : '';
+  if (!m || (open === '"' && m[3].includes('"'))) return { html: inline(line) }; // "안녕" 그가 말했다 "잘가" 같은 줄은 대사로 보지 않아요
+  const { who, s } = speakerOf(m[2]);
+  return { say: true, html: `<span class="say"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>` };
+}
+
 function blocks(text) {
   const out = [];
+  let chat = []; // 이어진 말풍선 줄들
   let para = [];
   let list = null; // { t: 'ul' | 'ol', items: [] }
   let quote = [];
   const flushP = () => {
-    if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+    if (para.length) {
+      const parts = para.map(sayLine); // 대사 줄은 블록이라 앞뒤에 <br> 을 넣지 않아요
+      let html = '';
+      parts.forEach((p, i) => { if (i && !p.say && !parts[i - 1].say) html += '<br>'; html += p.html; });
+      out.push(`<p>${html}</p>`);
+    }
     para = [];
+  };
+  const flushC = () => {
+    if (chat.length) out.push(`<div class="chat">${chat.join('')}</div>`);
+    chat = [];
   };
   const flushL = () => {
     if (list) out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.t}>`);
@@ -197,6 +236,7 @@ function blocks(text) {
     quote = [];
   };
   const flushAll = () => {
+    flushC();
     flushP();
     flushL();
     flushQ();
@@ -215,6 +255,14 @@ function blocks(text) {
       continue;
     }
     let m;
+    const bub = line.match(BUBBLE_RE);
+    if (bub) { // 말풍선: 이어진 줄은 한 묶음으로, 첫 번째 말머리는 오른쪽
+      flushP(); flushL(); flushQ();
+      const { s } = speakerOf(bub[1]);
+      chat.push(`<div class="bub s${s}"><b>${esc(bub[1])}</b><span>${inline(bub[2])}</span></div>`);
+      continue;
+    }
+    flushC();
     if (line.includes('|') && i + 1 < lines.length && isSepRow(lines[i + 1])) {
       flushAll();
       const head = splitRow(line);
@@ -250,9 +298,11 @@ function blocks(text) {
 /** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, ~~취소선~~, `코드`, 표(GFM), 1. 번호 목록, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록,
  *  [[c:#hex]]글자색[[/c]], [[bg:#hex]]배경[[/bg]], ```html 블록(격리된 창에서 그려져요 — 스크립트·폼·외부 이동은 막혀 있어요).
  *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳).
+ *  speakers: 말머리 목록(대사·말풍선의 색과 쪽을 정해요).
  *  hideImages / veil: 사진 미리보기 방지(위 참고). ```html 360 처럼 언어 뒤에 숫자를 쓰면 그 높이(px)로 그려요. */
-export function mdLite(src, { embed = true, hideImages = false, veil = false } = {}) {
+export function mdLite(src, { embed = true, hideImages = false, veil = false, speakers = [] } = {}) {
   const text = String(src ?? '').replace(/\r\n/g, '\n');
+  SPK = makeSpk(speakers);
   const html = text
     .split(/(```[\s\S]*?```)/g)
     .map((part) => {

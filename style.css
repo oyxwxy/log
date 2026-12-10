@@ -945,10 +945,11 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 }
 .post.skin-messenger { padding-top: 3rem; }
 .post.skin-messenger .post-ico, .post.skin-messenger button.deco.post-ico.copy { top: 3.1rem; right: 1.4rem; }
-.post.skin-messenger .md > p::before, .card.skin-messenger .md > p::before { content: var(--who, '나') ' : '; font-weight: 700; }
-.post.skin-messenger .md > p:nth-of-type(even), .card.skin-messenger .md > p:nth-of-type(even) { color: #2f6fe0; }
-.post.skin-messenger .md > p:nth-of-type(even)::before, .card.skin-messenger .md > p:nth-of-type(even)::before { content: '♡' var(--who, '나') ' : '; }
-.post.skin-messenger::after { content: '배경화면    대화저장    닫기'; display: block; margin: 1.3rem -1.4rem -1.3rem; padding: 0.6rem 1rem; border-top: 1px solid #cfc27a; border-radius: 0 0 4px 4px; background: linear-gradient(#f9f0b5, #efe08a); font: 400 0.88rem var(--f-ui); color: #4a4630; }
+/* 말머리는 따옴표로 감싼 대사 줄에만 붙어요(말머리가 여러 개면 data-s 로 색이 달라요). 따옴표 자체는 숨겨요. */
+.post.skin-messenger .md .say::before, .card.skin-messenger .md .say::before { content: attr(data-who) ' : '; font-weight: 700; }
+.post.skin-messenger .md .say:not([data-who])::before, .card.skin-messenger .md .say:not([data-who])::before { content: var(--who, '나') ' : '; }
+.post.skin-messenger .md .say .qm, .card.skin-messenger .md .say .qm { display: none; }
+.post.skin-messenger::after { content: '배경화면    대화저장    닫기'; white-space: pre; display: block; margin: 1.3rem -1.4rem -1.3rem; padding: 0.6rem 1rem; border-top: 1px solid #cfc27a; border-radius: 0 0 4px 4px; background: linear-gradient(#f9f0b5, #efe08a); font: 400 0.88rem var(--f-ui); color: #4a4630; }
 .card.skin-messenger { padding-top: 2.5rem; }
 .card.skin-messenger .card-ico, .card.skin-messenger button.card-ico.copy { top: 2.3rem; }
 
@@ -1047,3 +1048,23 @@ pre.ascii-art { overflow-x: auto; }
 .xc-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .xc-sec > input[type='text'] { font-size: 0.95rem; }
 .xc-tip { text-align: center; margin: -0.1rem 0 0; }
+
+/* ═════════ 8차: 대사(말머리) · 말풍선 ═════════ */
+.md .say { display: block; }
+.md .say[data-s='1'] { color: #2f6fe0; } .md .say[data-s='2'] { color: #e0368a; } .md .say[data-s='3'] { color: #1a9e5a; } .md .say[data-s='4'] { color: #7a4fe0; } .md .say[data-s='5'] { color: #e07a1a; }
+.md .chat { display: grid; gap: 0.4rem; margin: 0.9rem 0; }
+.md .bub { display: grid; gap: 0.1rem; width: fit-content; max-width: min(84%, 32rem); padding: 0.5rem 0.85rem; border-radius: 16px 16px 16px 4px; background: #eceeed; color: #111513; line-height: 1.55; overflow-wrap: anywhere; }
+.md .bub b { font: 700 0.74rem var(--f-mono); color: #5b6360; letter-spacing: 0.02em; }
+.md .bub.s0 { justify-self: end; border-radius: 16px 16px 4px 16px; background: color-mix(in srgb, var(--acc, #1fd17f) 24%, #ffffff); }
+.md .bub.s1 { background: #e6efff; } .md .bub.s2 { background: #ffe6f1; } .md .bub.s3 { background: #e3f6ea; } .md .bub.s4 { background: #eee7ff; } .md .bub.s5 { background: #fff0dc; }
+.md .bub a { color: inherit; text-decoration: underline; }
+
+/* 에디터: 말머리 팝업 */
+.spk-card { width: min(420px, 100%); }
+.spk-list { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; min-height: 2rem; }
+.spk-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; background: var(--tint-1); overflow: hidden; }
+.spk-chip button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.spk-pick { padding: 0.3rem 0.4rem 0.3rem 0.8rem; font-weight: 700; } .spk-pick:hover { background: rgba(31, 209, 127, 0.14); }
+.spk-dot { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.4rem; border-radius: 50%; }
+.spk-x { padding: 0.3rem 0.65rem 0.3rem 0.3rem; color: var(--ink-2); } .spk-x:hover { color: var(--pink-d); }
+.spk-add { display: flex; gap: 0.4rem; } .spk-add input { flex: 1; }

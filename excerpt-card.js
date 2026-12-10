@@ -1,7 +1,7 @@
 // 발췌 이미지 — 글에서 고른 문장을 글 모양(스킨)별 카드 이미지(PNG)로 저장해요.
 // 외부 라이브러리 없이 캔버스로 직접 그려서, 자간·행간·장평·배경 투명도·블러를 바로 조절할 수 있어요.
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
-import { h, toast, storage, formatDate, loadBitmap, makeDraggable } from './util.js';
+import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, SPEAKER_COLORS } from './util.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
 
@@ -249,17 +249,27 @@ export async function renderCard(o, meta, photo, S) {
   const adv = (ch) => mBody(ch) * sx + ls;
   const { text: T, mask: MK } = parseMarks(normalize(o.text)); // [[b]]…[[/b]] 로 표시한 부분이 ‘지정 블러’ 대상
   let lines;
-  if (lay === 'messenger') { // 문단마다 “이름 : 말” 한 줄씩, 짝수 번째는 파란 글씨
+  if (lay === 'messenger') { // 따옴표로 감싼 대사 줄에만 “말머리 : 말”, 말머리가 여러 개면 색이 달라요
     lines = [];
-    let off = 0, pi = 0;
+    const spk = (meta.speakers || []).filter(Boolean).slice(0, 6), seen = new Map();
+    const idxOf = (name) => {
+      const k = name || spk[0] || meta.author;
+      let i = spk.indexOf(k);
+      if (i < 0) { if (!seen.has(k)) seen.set(k, spk.length + seen.size); i = seen.get(k); }
+      return { who: k, s: i % 6 };
+    };
+    let off = 0;
     T.split('\n').forEach((para) => {
       const start = off; off += [...para].length + 1;
       if (!para.trim()) return;
-      const pre = `${pi % 2 ? '♡' : ''}${meta.author} : `, plen = [...pre].length, color = pi % 2 ? '#2f6fe0' : ink;
-      pi++;
-      wrapLines(pre + para, innerW, adv).forEach((l) => {
+      const m = para.match(SAY_RE), open = m ? m[1].trim().slice(-1) : '';
+      const say = !!m && !(open === '"' && m[3].includes('"'));
+      let pre = '', text = para, cut = 0, color = ink;
+      if (say) { const { who, s } = idxOf(m[2]); pre = `${who} : `; text = m[3]; cut = [...m[1]].length; color = s ? SPEAKER_COLORS[s] : ink; }
+      const plen = [...pre].length;
+      wrapLines(pre + text, innerW, adv).forEach((l) => {
         const f = []; let k = 0;
-        for (const _ of l.t) { f.push(l.s + k >= plen && !!MK[start + l.s + k - plen]); k++; }
+        for (const _ of l.t) { f.push(l.s + k >= plen && !!MK[start + cut + l.s + k - plen]); k++; }
         lines.push({ ...l, color, flags: f.some(Boolean) ? f : null });
       });
     });
@@ -715,6 +725,7 @@ export function openExcerptDialog({ post, text }) {
     title: post.title || '',
     author: post.anonymous ? '익명' : post.authorName || (free ? '나' : 'anonymous'),
     date: formatDate(post.createdAt || new Date(), false),
+    speakers: Array.isArray(post.speakers) ? post.speakers.slice(0, 6).map(String) : [], // 메신저 말머리 목록
   };
   let photo = null, token = 0, raf = 0, closed = false, editing = false;
   const sliders = {}, redraws = {};
