@@ -958,3 +958,70 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
   .post.skin-folder .post-head { margin-right: 5.6rem; }
   .card.skin-ticket { padding-left: 2.4rem; }
 }
+
+/* ═════════ 6차: 코드 블록 · 미리보기 방지 · 이전 글 인용 · 글자 크기 리모콘 ═════════ */
+/* 포인트 색 단계의 카드 미리보기가 세로로 찌그러지던 문제: .card 의 2칸 격자가 뒤에서 덮어써서 생겼어요 */
+.card.preview-card { grid-template-columns: 1fr; }
+
+/* 글 속 코드 블록 — 스크롤바 없이 깔끔하게 (HTML 블록은 안쪽 스크롤바도 숨기고, 높이는 ```html 360 처럼 글쓴이가 정해요) */
+.html-block { margin: 0.9rem 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+.html-block iframe { display: block; width: 100%; height: 280px; border: 0; border-radius: 0; background: #fff; resize: none; overflow: hidden; }
+pre.code { white-space: pre-wrap; word-break: break-word; overflow-x: visible; }
+pre.ascii-art { overflow-x: auto; }
+
+/* 이전 글 인용 */
+.md blockquote.q-post { padding: 0.55rem 0.9rem; border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: 12px; background: var(--tint-1); font-size: 0.95em; }
+.md blockquote.q-post a { font-weight: 700; text-decoration: none; }
+.md blockquote.q-post a:hover { text-decoration: underline; }
+
+/* 사진 미리보기 방지 */
+.md img.veil { filter: blur(26px) saturate(0.8); cursor: pointer; transition: filter 0.25s; clip-path: inset(0 round 10px); }
+.md img.veil.open { filter: none; }
+.md img.veil:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.img-ph { display: inline-block; padding: 0.35rem 0.8rem; border: 1px dashed var(--line); border-radius: 10px; color: var(--ink-2); font: 400 0.95rem var(--f-mono); }
+.locked-note.hide-note { font: 400 1rem var(--f-mono); color: var(--ink-2); }
+
+/* 에디터: 본문과 따로 두는 코드 블록 칸 */
+.cb-list { display: grid; gap: 0.6rem; margin-top: 0.6rem; } .cb-list:empty { display: none; }
+.cb-card { border: 1px solid var(--line); border-radius: 14px; background: var(--tint-1); overflow: hidden; }
+.cb-card.orphan { border-style: dashed; opacity: 0.85; }
+.cb-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; flex-wrap: wrap; }
+.cb-t { font: 700 0.95rem var(--f-mono); color: var(--green-d); }
+.cb-sum { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-family: var(--f-mono); }
+.cb-seg { margin: 0; } .cb-seg button { padding: 0.15rem 0.6rem; font-size: 0.9rem; }
+.cb-fold, .cb-del { border: 0; background: var(--tint-2); color: var(--ink-2); border-radius: 99px; padding: 0.15rem 0.7rem; cursor: pointer; font: 400 0.9rem var(--f-mono); }
+.cb-del { width: 1.7rem; height: 1.7rem; padding: 0; } .cb-fold:hover, .cb-del:hover { background: rgba(255, 79, 154, 0.16); color: var(--pink-d); }
+.cb-body { display: grid; gap: 0.4rem; padding: 0 0.6rem 0.6rem; }
+.cb-ta { min-height: 0; height: 8.5rem; max-height: 14rem; resize: vertical; white-space: pre; overflow: auto; tab-size: 2; font: 400 0.9rem/1.5 var(--f-mono); }
+.cb-row { display: flex; align-items: center; gap: 0.6rem; } .cb-row .cb-l { flex: none; font: 400 0.95rem var(--f-mono); color: var(--ink-2); }
+.cb-row input[type='range'] { flex: 1; width: auto; } .cb-row output { flex: none; width: 3.4rem; text-align: right; font: 400 0.95rem var(--f-mono); }
+.cb-orphan { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; color: var(--pink-d); }
+.sw-desc { display: block; margin-top: 0.15rem; font-weight: 400; }
+
+/* 이전 글 인용 팝업 */
+.q-card { width: min(560px, 100%); }
+.q-search { margin: 0.4rem 0 0.2rem; }
+.q-list { display: grid; gap: 0.4rem; max-height: min(52dvh, 420px); overflow: auto; margin-top: 0.5rem; }
+.q-item { display: grid; gap: 0.1rem; text-align: left; padding: 0.55rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--tint-1); color: inherit; font: inherit; cursor: pointer; }
+.q-item:hover, .q-item:focus-visible { border-color: var(--acc, var(--green)); background: rgba(31, 209, 127, 0.08); outline: 0; }
+.q-item b { font-weight: 700; } .q-item small { color: var(--ink-2); font-family: var(--f-mono); }
+.q-ex { color: var(--ink-2); font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 글자 크기 리모콘 (post.js) — --fs 는 remote.js 가 .post 에 넣어요 */
+.post .post-body { font-size: calc(1em * var(--fs, 1)); }
+.fs-remote { position: fixed; right: 0.9rem; bottom: 1rem; z-index: 60; display: grid; justify-items: end; gap: 0.4rem; }
+.fs-toggle { width: 2.7rem; height: 2.7rem; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); font: 700 1rem var(--f-display); cursor: pointer; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55); }
+.fs-toggle:hover { background: var(--green-d); }
+.fs-remote.open .fs-toggle { display: none; }
+.fs-card { display: none; width: 15.5rem; padding: 0.4rem 0.7rem 0.7rem; border: 1px solid var(--line); border-radius: 18px; background: var(--card-solid); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.5); }
+.fs-remote.open .fs-card { display: block; }
+.fs-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 0.3rem; cursor: grab; touch-action: none; }
+.fs-remote.dragging .fs-head { cursor: grabbing; }
+.fs-grip { font: 400 0.9rem var(--f-mono); color: var(--ink-2); user-select: none; }
+.fs-row { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.4rem; }
+.fs-pct { flex: 1; text-align: center; font: 700 1.05rem var(--f-mono); }
+.fs-b { min-width: 2.1rem; height: 2.1rem; padding: 0 0.4rem; border: 0; border-radius: 99px; background: var(--tint-2); color: var(--ink); font: 700 0.95rem var(--f-display); cursor: pointer; }
+.fs-b:hover { background: rgba(31, 209, 127, 0.18); color: var(--green-d); }
+.fs-sm { font-size: 0.8rem; } .fs-lg { font-size: 1.05rem; }
+.fs-card input[type='range'] { width: 100%; }
+@media (max-width: 520px) { .fs-remote { right: 0.6rem; bottom: 0.8rem; } }

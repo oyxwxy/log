@@ -36,3 +36,16 @@ export function openArticle(article, skinId) {
     setTimeout(() => article.classList.add('open'), 1100);
   } else article.classList.add('open');
 }
+
+/** 사진 미리보기 방지(img.veil): 눌러(또는 Enter) 보고, 다시 누르면 다시 가려요. */
+export function bindVeil(el) {
+  const toggle = (e) => {
+    const im = e.target.closest?.('img.veil');
+    if (!im || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    im.classList.toggle('open');
+    im.setAttribute('aria-label', im.classList.contains('open') ? '사진 — 눌러서 다시 가리기' : '가려진 사진 — 눌러서 보기');
+  };
+  el.addEventListener('click', toggle);
+  el.addEventListener('keydown', toggle);
+}

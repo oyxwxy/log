@@ -193,7 +193,7 @@ function blocks(text) {
     list = null;
   };
   const flushQ = () => {
-    if (quote.length) out.push(`<blockquote>${quote.map(inline).join('<br>')}</blockquote>`);
+    if (quote.length) out.push(`<blockquote${quote[0].startsWith('↪ ') ? ' class="q-post"' : ''}>${quote.map(inline).join('<br>')}</blockquote>`);
     quote = [];
   };
   const flushAll = () => {
@@ -249,30 +249,36 @@ function blocks(text) {
 
 /** 안전한 미니 마크다운: # 제목, **굵게**, *기울임*, ~~취소선~~, `코드`, 표(GFM), 1. 번호 목록, [링크](https://), ![이미지](https://), > 인용, - 목록, ---, ```ascii 블록,
  *  [[c:#hex]]글자색[[/c]], [[bg:#hex]]배경[[/bg]], ```html 블록(격리된 창에서 그려져요 — 스크립트·폼·외부 이동은 막혀 있어요).
- *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳). */
-export function mdLite(src, { embed = true } = {}) {
+ *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳).
+ *  hideImages / veil: 사진 미리보기 방지(위 참고). ```html 360 처럼 언어 뒤에 숫자를 쓰면 그 높이(px)로 그려요. */
+export function mdLite(src, { embed = true, hideImages = false, veil = false } = {}) {
   const text = String(src ?? '').replace(/\r\n/g, '\n');
-  return text
+  const html = text
     .split(/(```[\s\S]*?```)/g)
     .map((part) => {
       if (part.length >= 6 && part.startsWith('```') && part.endsWith('```')) {
         let inner = part.slice(3, -3);
-        let lang = '';
-        const m = inner.match(/^([a-z]*)\n/);
+        let lang = '', boxH = 280;
+        const m = inner.match(/^([a-z]*)(?: (\d{2,3}))?\n/);
         if (m) {
           lang = m[1];
+          if (m[2]) boxH = Math.max(120, Math.min(800, Number(m[2])));
           inner = inner.slice(m[0].length);
         } else inner = inner.replace(/^\n/, '');
         const code = inner.replace(/\n$/, '');
         if (lang === 'html' && embed) {
           // sandbox="" = 스크립트·폼·팝업·같은 출처 접근 전부 금지. srcdoc 은 esc 로 속성에서 빠져나갈 수 없게 해요.
-          return `<figure class="html-block"><iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" title="HTML 블록" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#222}body{padding:10px}img{max-width:100%}</style>` + code)}"></iframe><details><summary>코드 보기</summary><pre class="code">${esc(code)}</pre></details></figure>`;
+          return `<figure class="html-block"><iframe style="height:${boxH}px" sandbox="" referrerpolicy="no-referrer" loading="lazy" title="HTML 블록" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>html{scrollbar-width:none;-ms-overflow-style:none}::-webkit-scrollbar{width:0;height:0;display:none}html,body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#222}body{padding:10px}img{max-width:100%}</style>` + code)}"></iframe></figure>`;
         }
         return `<pre class="${lang === 'ascii' ? 'ascii-art' : 'code'}">${esc(code)}</pre>`;
       }
       return blocks(part);
     })
     .join('');
+  // 사진 미리보기 방지: hideImages = 사진을 아예 불러오지 않고 자리만, veil = 흐리게 가렸다가 눌러야 보여요
+  if (hideImages) return html.replace(/<img src="[^"]*" alt="([^"]*)" loading="lazy">/g, (_, a) => `<span class="img-ph">[사진${a ? ' · ' + a : ''}]</span>`);
+  if (veil) return html.replace(/<img src="([^"]*)" alt="([^"]*)" loading="lazy">/g, '<img class="veil" src="$1" alt="$2" loading="lazy" tabindex="0" role="button" aria-label="가려진 사진 — 눌러서 보기">');
+  return html;
 }
 
 // ───────────── image helpers ─────────────

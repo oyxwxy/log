@@ -383,7 +383,7 @@ function memo(c) {
         const tl = wrap(g, p.title || '', 210, 3);
         tl.forEach((ln, k) => g.fillText(ln, 22, 36 + k * 33));
         g.fillStyle = '#5b6360'; g.font = '400 20px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-        wrap(g, p.locked ? '[#] 비밀번호가 걸린 글' : excerpt(p.body, 120), 212, 3 - Math.min(2, tl.length - 1) + 1).forEach((ln, k) => g.fillText(ln, 22, 40 + tl.length * 33 + k * 25));
+        wrap(g, p.locked ? '[#] 비밀번호가 걸린 글' : p.hideText ? '[~] 미리보기를 가린 글' : excerpt(p.body, 120), 212, 3 - Math.min(2, tl.length - 1) + 1).forEach((ln, k) => g.fillText(ln, 22, 40 + tl.length * 33 + k * 25));
         g.fillStyle = acc; g.font = '24px "DungGeunMo", "Malgun Gothic", sans-serif'; g.fillText('@' + clip(p.authorName || 'anon', 12), 22, Hh - 38);
       }),
     });

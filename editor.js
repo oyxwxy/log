@@ -2,12 +2,12 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable } from './util.js';
-import { getPost, createPost, updatePost, prepareImage, uploadBlob, session, isMember, isAdmin } from './store.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl } from './util.js';
+import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
 import { ICON, LOCK_ART, LOCK_TAG } from './ascii-art.js';
-import { decoFor, prizeLine, openArticle, whoVar } from './postlook.js';
+import { decoFor, prizeLine, openArticle, whoVar, bindVeil } from './postlook.js';
 import { unlockText, rememberPw, knownPw, MIN_PW, MAX_PW } from './lock.js';
 import { pinPad, unlockPanel } from './keypad3d.js';
 
@@ -79,6 +79,8 @@ export default async function editor(ctx) {
       comments: !original?.noComments,
       reactions: !(original?.noReactions ?? original?.noComments), // noReactions 가 없던 예전 글은 댓글 설정을 따라가요
       anonymous: !!original?.anonymous,
+      hideText: !!original?.hideText,
+      hideImages: !!original?.hideImages,
     };
     if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
     if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
@@ -86,7 +88,91 @@ export default async function editor(ctx) {
     // ───── 1단계: 쓰기 ─────
     const titleIn = h('input', { class: 'title-in', maxlength: 120, placeholder: '제목', value: original?.title || '', required: true });
     const bodyIn = h('textarea', { class: 'body-in', rows: 14, maxlength: 60000, placeholder: '로그를 적어 주세요…' });
-    bodyIn.value = initialBody;
+
+    // ── 코드 블록: 긴 코드는 본문 칸에 풀어 쓰지 않고, 따로 접어 두는 칸에 써요 ──
+    // 본문에는 ⟦code:abc12⟧ 한 줄만 남고, 저장·미리보기 때 ```html / ```ascii / ``` 블록으로 바뀌어요.
+    const TOKEN = /⟦code:([a-z0-9]{3,8})⟧/g;
+    const blocks = new Map(); // id → { lang, text, h, open, card, ta, orphan }
+    const cbList = h('div', { class: 'cb-list' });
+    const LANGS = [['html', 'HTML'], ['ascii', 'ASCII'], ['code', '코드']];
+    const fence = (b) => '```' + (b.lang === 'code' ? '' : b.lang) + (b.lang === 'html' && b.h !== 280 ? ' ' + b.h : '') + '\n' + b.text.replace(/```/g, '`\u200b``') + '\n```';
+    const serialize = () => bodyIn.value.replace(TOKEN, (_, id) => (blocks.has(id) ? fence(blocks.get(id)) : ''));
+    const newId = () => { let id; do id = Math.random().toString(36).slice(2, 7); while (id.length < 3 || blocks.has(id)); return id; };
+
+    function buildCard(id) {
+      const b = blocks.get(id);
+      const ta = h('textarea', { class: 'cb-ta', rows: 7, maxlength: 60000, spellcheck: 'false', wrap: 'off', 'aria-label': '코드 블록 내용',
+        placeholder: b.lang === 'html' ? '<div>HTML 을 그대로 적어요…</div>' : b.lang === 'ascii' ? 'ASCII 아트를 붙여 넣어요' : '코드를 붙여 넣어요',
+        onInput() { b.text = ta.value; sum(); autoDraft(); },
+        onKeydown(e) { // Tab = 들여쓰기(칸 2개)
+          if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input'));
+        } });
+      ta.value = b.text;
+      const hOut = h('output', {}, `${b.h}px`);
+      const hIn = h('input', { type: 'range', min: 120, max: 720, step: 20, value: b.h, 'aria-label': '글 속 높이', onInput() { b.h = Number(hIn.value); hOut.textContent = `${b.h}px`; autoDraft(); } });
+      const hRow = h('div', { class: 'cb-row' }, h('span', { class: 'cb-l' }, '글 속 높이'), hIn, hOut);
+      const summary = h('small', { class: 'cb-sum' });
+      const sum = () => { const first = b.text.split('\n').find((l) => l.trim()) || '(비어 있음)'; summary.textContent = `${b.text.split('\n').length}줄 · ${first.trim().slice(0, 36)}`; };
+      const orphan = h('div', { class: 'cb-orphan', hidden: true }, h('small', {}, '본문에서 이 블록의 자리가 지워졌어요. 이대로 저장하면 이 블록은 빠져요.'),
+        h('button', { type: 'button', class: 'chip-btn', onClick() { insert(`\n⟦code:${id}⟧\n`); syncBlocks(); } }, '본문에 다시 넣기'));
+      const seg = h('div', { class: 'seg cb-seg', role: 'radiogroup', 'aria-label': '코드 종류' });
+      const drawSeg = () => seg.replaceChildren(...LANGS.map(([v, name]) => h('button', { type: 'button', class: b.lang === v ? 'on' : '', role: 'radio', 'aria-checked': String(b.lang === v),
+        onClick() { b.lang = v; drawSeg(); hRow.hidden = v !== 'html'; autoDraft(); } }, name)));
+      drawSeg(); hRow.hidden = b.lang !== 'html';
+      const body = h('div', { class: 'cb-body' }, ta, hRow, orphan);
+      const paintFold = () => { body.hidden = !b.open; fold.textContent = b.open ? '접기' : '펼치기'; fold.setAttribute('aria-expanded', String(b.open)); summary.hidden = b.open; };
+      const fold = h('button', { type: 'button', class: 'cb-fold', onClick() { b.open = !b.open; paintFold(); } });
+      const del = h('button', { type: 'button', class: 'cb-del', 'aria-label': '코드 블록 지우기', title: '지우기',
+        onClick() { if (b.text.trim().length > 40 && !confirm('이 코드 블록을 지울까요?')) return; removeBlock(id); } }, '✕');
+      const card = h('div', { class: 'cb-card', 'data-id': id },
+        h('div', { class: 'cb-head' }, h('span', { class: 'cb-t' }, '</> 코드 블록'), seg, summary, h('span', { class: 'grow' }), fold, del), body);
+      Object.assign(b, { card, ta, orphan });
+      sum(); paintFold();
+      return card;
+    }
+    function addBlock(lang, text = '', hh = 280, open = true) {
+      const id = newId();
+      blocks.set(id, { lang, text, h: hh, open });
+      cbList.append(buildCard(id));
+      return id;
+    }
+    function removeBlock(id) {
+      const b = blocks.get(id);
+      if (!b) return;
+      bodyIn.value = bodyIn.value.replace(new RegExp(`\\n?⟦code:${id}⟧\\n?`, 'g'), '\n');
+      b.card.remove(); blocks.delete(id); autoDraft();
+    }
+    // 본문 순서대로 카드를 정렬하고, 자리가 지워진 블록엔 안내를 보여요
+    function syncBlocks() {
+      const v = bodyIn.value;
+      const order = [...blocks.keys()].map((id) => ({ id, at: v.indexOf(`⟦code:${id}⟧`) }));
+      order.forEach(({ id, at }) => { const b = blocks.get(id); b.orphan.hidden = at >= 0; b.card.classList.toggle('orphan', at < 0); });
+      order.sort((a, b) => (a.at < 0) - (b.at < 0) || a.at - b.at);
+      const cur = [...cbList.children].map((el) => el.dataset.id);
+      if (order.some((o, i) => o.id !== cur[i])) cbList.append(...order.map((o) => blocks.get(o.id).card));
+    }
+    // 글(마크다운)을 본문 + 블록들로 나눠 불러와요
+    function loadMd(text) {
+      blocks.clear(); cbList.replaceChildren();
+      bodyIn.value = String(text || '').split(/(```[\s\S]*?```)/g).map((part) => {
+        if (!(part.length >= 6 && part.startsWith('```') && part.endsWith('```'))) return part;
+        let inner = part.slice(3, -3), lang = '', hh = 280;
+        const m = inner.match(/^([a-z]*)(?: (\d{2,3}))?\n/);
+        if (m) { lang = m[1]; if (m[2]) hh = Math.max(120, Math.min(720, Number(m[2]))); inner = inner.slice(m[0].length); } else inner = inner.replace(/^\n/, '');
+        const id = addBlock(lang === 'html' || lang === 'ascii' ? lang : 'code', inner.replace(/\n$/, '').replace(/`\u200b``/g, '```'), hh, false);
+        return `⟦code:${id}⟧`;
+      }).join('');
+      syncBlocks();
+    }
+    function insertBlock(lang, text = '') {
+      const id = addBlock(lang, text);
+      insert(`\n⟦code:${id}⟧\n`); syncBlocks();
+      const b = blocks.get(id);
+      b.card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      b.ta.focus({ preventScroll: true });
+    }
+    bodyIn.addEventListener('input', syncBlocks);
 
     // ── 쓰기 모드: 글쓰기(마크다운 + 도구) / 코드(HTML 한 덩어리) ──
     // 코드 모드의 글은 ```html 블록 하나로 저장돼서, 글 화면에서 격리된 창(sandbox)으로 그려져요.
@@ -101,7 +187,7 @@ export default async function editor(ctx) {
     });
     let mode = 'md';
     { const m = initialBody.match(FENCE); if (m && !m[1].includes('```')) { mode = 'code'; codeIn.value = m[1]; } }
-    const getBody = () => (mode === 'code' ? wrapHtml(codeIn.value) : bodyIn.value);
+    const getBody = () => (mode === 'code' ? wrapHtml(codeIn.value) : serialize());
 
     // ── 임시저장: 이 브라우저에만 저장돼요. 비밀번호 글은 본문이 그대로 남지 않게 저장하지 않아요. ──
     const DKEY = `loog.draft.${editId || 'new'}`;
@@ -113,7 +199,7 @@ export default async function editor(ctx) {
     function saveDraft(manual = false) {
       if (published) return;
       if (!canDraft()) { if (manual) toast('비밀번호 글은 임시저장하지 않아요(본문이 이 브라우저에 그대로 남아서요).', 3600); return; }
-      const d = { t: titleIn.value, b: noPlaceholder(bodyIn.value), c: codeIn.value, m: mode, at: Date.now() };
+      const d = { t: titleIn.value, b: noPlaceholder(serialize()), c: codeIn.value, m: mode, at: Date.now() };
       if (!d.t.trim() && !d.b.trim() && !d.c.trim()) { storage.set(DKEY, ''); draftNote.textContent = ''; return; }
       storage.set(DKEY, JSON.stringify(d));
       draftNote.textContent = `임시저장됨 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
@@ -121,6 +207,7 @@ export default async function editor(ctx) {
     }
     const autoDraft = debounce(() => saveDraft(false), 800);
     [titleIn, bodyIn, codeIn].forEach((el) => el.addEventListener('input', autoDraft));
+    if (mode === 'md') loadMd(initialBody);
 
     const insert = (text) => {
       const a = bodyIn.selectionStart ?? bodyIn.value.length;
@@ -233,10 +320,47 @@ export default async function editor(ctx) {
         h('button', { class: 'btn', type: 'button', onClick() {
           const t = asciiOut.textContent;
           if (!asciiFile || !t) return toast('먼저 이미지를 골라 주세요.');
-          insert('\n```ascii\n' + t + '\n```\n');
+          insertBlock('ascii', t);
           asciiPanel.hidden = true;
         } }, '본문에 넣기')),
       asciiOut, fileAscii);
+
+    // ── 이전 글 인용: 내가 쓴 글 중에서 골라 인용 블록(> ↪ 제목 + 발췌)으로 넣어요 ──
+    let qPop = null, myPosts = null;
+    const onQKey = (e) => { if (e.key === 'Escape') closeQuote(); };
+    function closeQuote() { qPop?.remove(); qPop = null; document.removeEventListener('keydown', onQKey); }
+    async function openQuote() {
+      closeQuote();
+      const list = h('div', { class: 'q-list' }, h('p', { class: 'hint' }, '불러오는 중…'));
+      const search = h('input', { type: 'search', class: 'q-search', placeholder: '제목·내용으로 찾기', 'aria-label': '이전 글 찾기' });
+      const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, '↩ 이전 글 인용'),
+        h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeQuote }, '✕'));
+      const card = h('div', { class: 'modal-card q-card', role: 'dialog', 'aria-label': '이전 글 인용' }, head, search, h('small', { class: 'hint' }, '내가 쓴 글만 보여요. 공개 글은 제목 + 앞부분이, 그 밖의 글은 제목 + 링크만 들어가요.'), list);
+      qPop = h('div', { class: 'modal sheet', onClick(e) { if (e.target === qPop) closeQuote(); } }, card);
+      document.body.append(qPop);
+      document.addEventListener('keydown', onQKey);
+      setTimeout(() => search.focus({ preventScroll: true }), 0);
+      try { myPosts ||= await listMyPosts(session.user.uid); } catch (e) { list.replaceChildren(h('p', { class: 'hint' }, '글 목록을 불러오지 못했어요.')); return; }
+      const pick = (p) => {
+        const share = p.visibility === 'public' && !p.locked;
+        const lines = [`> ↪ [${(p.title || '제목 없음').replace(/[[\]]/g, '')}](${postShareUrl(p.id)})`];
+        if (share) { const ex = excerpt(p.body, 140); if (ex) lines.push('> ' + ex); }
+        insert('\n' + lines.join('\n') + '\n\n');
+        closeQuote();
+        if (!share) toast('공개 글이 아니라서 제목과 링크만 넣었어요.', 3200);
+      };
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        const rows = myPosts.filter((p) => !p.demo && p.id !== editId && (!q || `${p.title} ${p.locked ? '' : p.body}`.toLowerCase().includes(q))).slice(0, 60);
+        list.replaceChildren(...(rows.length ? rows.map((p) => h('button', { type: 'button', class: 'q-item', onClick() { pick(p); } },
+          h('b', {}, p.title || '제목 없음'),
+          h('small', {}, [p.createdAt ? formatDate(p.createdAt, false) : '', visOf(p.visibility).name, p.locked ? '[#] 비밀번호' : ''].filter(Boolean).join(' · ')),
+          h('span', { class: 'q-ex' }, p.locked ? '' : excerpt(p.body, 70))))
+          : [h('p', { class: 'hint' }, q ? '찾는 글이 없어요.' : '인용할 이전 글이 아직 없어요.')]));
+      };
+      search.addEventListener('input', draw);
+      draw();
+    }
 
     const tool = (label, title, fn, cls = '') => h('button', { class: ('tool ' + cls).trim(), type: 'button', title, 'aria-label': title, onClick(e) { fn(e.currentTarget); } }, label);
     const toolbar = h('div', { class: 'toolbar' },
@@ -250,7 +374,9 @@ export default async function editor(ctx) {
       tool('사진', '사진', () => fileImg.click()),
       tool('ASCII', '사진 → ASCII', () => (asciiPanel.hidden = !asciiPanel.hidden)),
       tool('표', '표 넣기', () => insert('\n| 제목 | 제목 |\n|:--|:-:|\n| 내용 | 내용 |\n| 내용 | 내용 |\n')),
-      tool('</>', 'HTML 블록 넣기', () => insert('\n```html\n<div style="padding:12px;border-radius:12px;background:#e9fff4">HTML 을 여기에 적어요</div>\n```\n')),
+      tool('</>', 'HTML 블록 넣기(따로 접어 두는 칸)', () => insertBlock('html', '<div style="padding:12px;border-radius:12px;background:#e9fff4">HTML 을 여기에 적어요</div>')),
+      tool('{ }', '코드 블록 넣기(따로 접어 두는 칸)', () => insertBlock('code', '')),
+      tool('↩', '이전 글 인용', () => openQuote()),
       h('span', { class: 'tool-sep' }),
       tool('임시저장', '임시저장', () => saveDraft(true)),
       fileImg);
@@ -262,11 +388,11 @@ export default async function editor(ctx) {
     const modeSeg = h('div', { class: 'seg mode-seg', role: 'radiogroup', 'aria-label': '쓰기 모드' }, mdBtn, codeBtn);
     const codeHint = h('small', { class: 'hint code-hint' }, '코드 모드: HTML 을 그대로 적어요. 스크립트는 실행되지 않고, 글 안에서 격리된 창으로 보여요. 저장할 땐 지금 보이는 모드의 내용이 올라가요.');
     function paintMode() {
-      toolbarWrap.hidden = bodyIn.hidden = mode === 'code';
+      toolbarWrap.hidden = bodyIn.hidden = cbList.hidden = mode === 'code';
       codeIn.hidden = codeHint.hidden = mode !== 'code';
       mdBtn.classList.toggle('on', mode === 'md'); codeBtn.classList.toggle('on', mode === 'code');
       mdBtn.setAttribute('aria-checked', String(mode === 'md')); codeBtn.setAttribute('aria-checked', String(mode === 'code'));
-      if (mode === 'code') { asciiPanel.hidden = true; closePal(); }
+      if (mode === 'code') { asciiPanel.hidden = true; closePal(); closeQuote(); }
     }
     function setMode(m) {
       if (m === mode) return;
@@ -281,13 +407,13 @@ export default async function editor(ctx) {
     const draftBar = h('div', { class: 'draft-bar', hidden: true, role: 'status' });
     {
       const d = readDraft();
-      const differs = d && (d.t !== titleIn.value || d.b !== bodyIn.value || (d.c && d.c !== codeIn.value));
+      const differs = d && (d.t !== titleIn.value || d.b !== serialize() || (d.c && d.c !== codeIn.value));
       if (d && (d.t?.trim() || d.b?.trim() || d.c?.trim()) && differs && canDraft()) {
         const when = new Date(d.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         draftBar.hidden = false;
         draftBar.replaceChildren(h('span', {}, `임시저장된 글이 있어요 · ${when}`),
           h('button', { class: 'chip-btn', type: 'button', onClick() {
-            titleIn.value = d.t || ''; bodyIn.value = d.b || ''; codeIn.value = d.c || ''; mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
+            titleIn.value = d.t || ''; loadMd(d.b || ''); codeIn.value = d.c || ''; mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
           } }, '불러오기'),
           h('button', { class: 'chip-btn', type: 'button', onClick() { storage.set(DKEY, ''); draftBar.hidden = true; } }, '지우기'));
       }
@@ -295,13 +421,14 @@ export default async function editor(ctx) {
 
     const nextFrom1 = h('button', { class: 'btn big', type: 'button', onClick() { go(2); } }, '다음 →');
     const step1 = h('div', { class: 'step' },
-      h('section', { class: 'panel-card' }, titleIn, modeSeg, draftBar, toolbarWrap, codeHint, upStat, asciiPanel, bodyIn, codeIn, draftNote),
+      h('section', { class: 'panel-card' }, titleIn, modeSeg, draftBar, toolbarWrap, codeHint, upStat, asciiPanel, bodyIn, cbList, codeIn, draftNote),
       h('div', { class: 'wiz-nav' },
         h('a', { class: 'btn ghost', href: original ? `/p/${editId}` : '/', 'data-link': '' }, '취소'),
         h('span', { class: 'grow' }), nextFrom1));
 
     // ───── 2단계: 미리보기(전체 페이지) + 모양 팝업 ─────
     const prevWrap = h('div', { class: 'post-wrap prev-wrap' });
+    bindVeil(prevWrap);
     const skinBtn = h('button', { class: 'btn', type: 'button', onClick() { openSkinPicker(); } });
     const step2 = h('div', { class: 'step step-preview' },
       h('div', { class: 'prev-bar' },
@@ -324,7 +451,7 @@ export default async function editor(ctx) {
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
           h('div', { class: 'meta' }, h('span', {}, state.anonymous ? '익명' : (session.profile?.displayName || '나')), state.anonymous ? h('span', { class: 'badge' }, '익명') : null, h('time', {}, formatDate(new Date())))),
-        h('div', { class: 'post-body md', html: mdLite(getBody()) }));
+        h('div', { class: 'post-body md', html: mdLite(getBody(), { veil: state.hideImages }) }));
       if (skin.id === 'map') article.append(prizeLine());
       prevWrap.replaceChildren(article);
       if (animate) openArticle(article, skin.id); else article.classList.add('open');
@@ -367,12 +494,12 @@ export default async function editor(ctx) {
     };
 
     // 스위치 한 줄
-    const toggleRow = (title, get, set) => {
+    const toggleRow = (title, get, set, desc = '') => {
       const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': title });
       const paint = () => { sw.classList.toggle('on', get()); sw.setAttribute('aria-checked', String(get())); };
       sw.addEventListener('click', () => { set(!get()); paint(); });
       paint();
-      return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title)), sw), paint };
+      return { el: h('div', { class: 'sw-row' }, h('div', {}, h('b', {}, title), desc ? h('small', { class: 'hint sw-desc' }, desc) : null), sw), paint };
     };
 
     const pad = pinPad({ mode: 'set', min: MIN_PW, max: MAX_PW });
@@ -386,6 +513,8 @@ export default async function editor(ctx) {
     const anonRow = toggleRow('[?] 익명으로 쓰기', () => state.anonymous, (v) => { state.anonymous = v; drawCard(); });
     const cmtRow = toggleRow('댓글 받기', () => state.comments, (v) => { state.comments = v; });
     const reactRow = toggleRow('반응 받기', () => state.reactions, (v) => { state.reactions = v; });
+    const hideTextRow = toggleRow('[~] 글 미리보기 가리기', () => state.hideText, (v) => { state.hideText = v; drawCard(); }, '메인·내 글 목록에서 본문을 보여 주지 않고, 링크를 공유했을 때 뜨는 설명도 가려요.');
+    const hideImgRow = toggleRow('[~] 사진 미리보기 가리기', () => state.hideImages, (v) => { state.hideImages = v; drawCard(); }, '목록에선 사진을 불러오지 않고, 글 안에선 흐리게 가렸다가 눌러야 보여요.');
 
     const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawCard(); } });
 
@@ -404,14 +533,14 @@ export default async function editor(ctx) {
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (getBody().length > 700 ? ' clip' : '');
-      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : mdLite(getBody(), { embed: false });
+      cardBody.innerHTML = state.lock ? `<p class="hint">${LOCK_TAG} 비밀번호가 걸린 글이에요</p>` : state.hideText ? '<p class="hint">[~] 미리보기를 가린 글이에요</p>' : mdLite(getBody(), { embed: false, hideImages: state.hideImages });
     }
 
     const saveBtn = h('button', { class: 'btn big', type: 'button', onClick: save }, original ? '저장' : '올리기');
     const step3 = h('div', { class: 'step' },
       h('section', { class: 'panel-card' },
         h('h2', {}, '공개 범위'), visSeg, visNote,
-        h('div', { class: 'toggles' }, anonRow.el, lockRow.el, pwBox, cmtRow.el, reactRow.el)),
+        h('div', { class: 'toggles' }, anonRow.el, lockRow.el, pwBox, cmtRow.el, reactRow.el, hideTextRow.el, hideImgRow.el)),
       h('section', { class: 'panel-card' },
         h('h2', {}, '포인트 색'), cp.el,
         h('div', { class: 'card-prev' }, card)),
@@ -423,6 +552,7 @@ export default async function editor(ctx) {
     async function save() {
       if (!titleIn.value.trim()) { go(1); titleIn.focus(); return toast('제목을 적어 주세요.'); }
       if (pending.size) return toast('사진을 올리는 중이에요. 끝나면 다시 눌러 주세요.');
+      if (getBody().length > 60000) { go(1); return toast('글이 너무 길어요(6만 자까지). 코드 블록을 줄여 주세요.', 4000); }
       let password = '';
       if (state.lock) {
         if (pad.value) {
@@ -433,7 +563,7 @@ export default async function editor(ctx) {
       }
       const data = {
         title: titleIn.value, body: getBody(), skin: state.skin, visibility: state.visibility, accent: state.accent,
-        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, password,
+        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, hideText: state.hideText, hideImages: state.hideImages, password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
       saveBtn.disabled = true;
@@ -470,7 +600,7 @@ export default async function editor(ctx) {
         bg.setShape('rings'); bg.setTheme('light');
         document.body.classList.remove('dark-skin');
       }
-      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); anonRow.paint(); cmtRow.paint(); reactRow.paint(); drawCard(); }
+      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); anonRow.paint(); cmtRow.paint(); reactRow.paint(); hideTextRow.paint(); hideImgRow.paint(); drawCard(); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -484,6 +614,7 @@ export default async function editor(ctx) {
     cleanup = () => {
       saveDraft(false);
       closePal();
+      closeQuote();
       pad.destroy();
       closeSkinPicker();
       document.body.classList.remove('dark-skin');

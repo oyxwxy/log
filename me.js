@@ -163,7 +163,7 @@ export default async function meView(ctx) {
             h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
             h('div', { class: 'item-main' },
               h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),
-              h('p', { class: 'item-ex' }, p.locked ? '[#] 비밀번호가 걸린 글' : clip(excerpt(p.body, 110), 110)),
+              h('p', { class: 'item-ex' }, p.locked ? '[#] 비밀번호가 걸린 글' : p.hideText ? '[~] 미리보기를 가린 글' : clip(excerpt(p.body, 110), 110)),
               h('div', { class: 'item-meta' },
                 h('span', { class: 'chip' }, skinOf(p.skin).name),
                 p.visibility !== 'public' ? h('span', { class: 'chip lock' }, visOf(p.visibility).name) : null,

@@ -236,6 +236,8 @@ const cleanPost = (d) => ({
   noComments: !!d.noComments,
   noReactions: !!d.noReactions,
   anonymous: !!d.anonymous,
+  hideText: !!d.hideText,     // 목록·링크 미리보기에서 글 가리기
+  hideImages: !!d.hideImages, // 목록에선 사진을 불러오지 않고, 글에선 흐리게
   ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
   ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
   ogImage: String(d.ogImage || '').trim().slice(0, 600),

@@ -98,7 +98,8 @@ export default async function home(ctx) {
     const title = (p.title || '').trim();
     const showTitle = title && !(p.body || '').trim().startsWith(title.slice(0, 20));
     const locked = !!p.locked;
-    const long = !locked && ((p.body || '').length > 160 || (p.body || '').split('\n').length > 4);
+    const hiddenText = !locked && !!p.hideText; // 글 미리보기 가림
+    const long = !locked && !hiddenText && ((p.body || '').length > 160 || (p.body || '').split('\n').length > 4);
     const anon = !!p.anonymous;
     const nameEl = p.demo || !p.authorUid || anon
       ? h('b', {}, anon ? '익명' : p.authorName || 'anonymous')
@@ -115,10 +116,12 @@ export default async function home(ctx) {
           h('div', { class: 'who' }, nameEl,
             h('a', { class: 'when', href: `/p/${p.id}`, 'data-link': '' }, p.createdAt ? formatDate(p.createdAt) : '방금'),
             p.demo ? h('span', { class: 'tag' }, '샘플') : mine ? h('span', { class: 'tag' }, anon ? '나 · 익명' : '나') : null),
-          locked || showTitle ? h('h3', {}, title) : null,
+          locked || hiddenText || showTitle ? h('h3', {}, title) : null,
           locked
             ? h('p', { class: 'locked-note' }, '[#]')
-            : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '', { embed: false }) }),
+            : hiddenText
+              ? h('p', { class: 'locked-note hide-note' }, '[~] 미리보기를 가린 글이에요')
+              : h('div', { class: 'md body' + (long ? ' clip' : ''), html: mdLite(p.body || '', { embed: false, hideImages: !!p.hideImages }) }),
           long ? h('div', { class: 'foot-row' }, h('a', { href: `/p/${p.id}`, 'data-link': '' }, '더 보기 →')) : null)));
     // 카드 어디를 눌러도 글이 열려요 (링크·버튼·사진 확대 등은 그대로)
     if (!p.demo) slot.firstChild.dataset.pid = p.id; // 클릭은 아래 plane 에서 한 번에 받아요

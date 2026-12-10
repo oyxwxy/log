@@ -8,7 +8,7 @@ index.html  style.css
 main.js(라우터·상단바)  util.js  config.js(imgbb 키)  firebase.js  store.js
 ascii-bg.js(ASCII 3D 월드 배경)  hero3d.js(홈 상단 실제 3D 오브젝트)
 home.js(공용 타임라인)  post.js  comments.js  editor.js(3단계 글쓰기)  auth.js  me.js  user.js  admin.js  invite-ui.js  skins.js  ascii-art.js(모양별 ASCII 아이콘)
-excerpt-card.js(발췌 이미지)  lock.js(글 비밀번호 암호화)  keypad3d.js(3D 숫자 키패드)  stars3d.js(히어로 옆 별: 다이얼·슬롯 모델 + 아스키 변환 쉐이더)  postlook.js(글 모양 공용 조각)  wall.js(프로필 메모벽)  game.js(/game 직접 주소용)  nav3d.js(다이얼 · 슬롯 · 메모벽 3D 팝업)
+excerpt-card.js(발췌 이미지)  remote.js(글자 크기 리모콘)  lock.js(글 비밀번호 암호화)  keypad3d.js(3D 숫자 키패드)  stars3d.js(히어로 옆 별: 다이얼·슬롯 모델 + 아스키 변환 쉐이더)  postlook.js(글 모양 공용 조각)  wall.js(프로필 메모벽)  game.js(/game 직접 주소용)  nav3d.js(다이얼 · 슬롯 · 메모벽 3D 팝업)
 firestore.rules  firestore.indexes.json
 ```
 - 공용 타임라인: 공개 글을 모두 한 피드에 실시간(onSnapshot)으로 보여줘요.
@@ -120,3 +120,14 @@ imgbb API를 써요. 키는 `config.js` 한 곳. (정적 사이트라 키는 브
 - 종이·창 느낌이라 다크 모드에서도 밝게 고정돼요(터미널만 어두움). 포인트 색(`--acc`)은 팬톤·멤버카드·서류철(포스트잇)·아이콘에 쓰여요.
 - 메신저 스킨의 “이름”은 글쓴이 이름(익명 글이면 `익명`)이에요. CSS 변수 `--who` 로 넘겨요.
 - 새 스킨을 더 만들 때: ① `skins.js` ② `ascii-art.js` ③ `style.css` ④ `excerpt-card.js` 의 `renderCard`(`K` 기본값 + 머리/아래 `switch` + 장식) ⑤ `firestore.rules` 순서로 같은 id 를 넣으면 돼요.
+
+## 6차 업데이트 메모 — 코드 블록 · 미리보기 방지 · 이전 글 인용 · 글자 크기 리모콘
+- **글 속 코드 블록**: HTML 블록의 `코드 보기` 접이식을 없애고, 안쪽 스크롤바도 숨겼어요. 높이는 글쓴이가 정해요(<code>```html 360</code> 처럼 언어 뒤에 px, 120~800). 일반 코드(<code>```</code>)는 가로 스크롤 대신 줄바꿈돼요.
+- **에디터 코드 블록 칸**: 툴바 `</>`(HTML) · `{ }`(일반 코드) · ASCII 변환의 `본문에 넣기`는 이제 본문 칸에 코드를 풀어 쓰지 않고, 아래에 **따로 접어 두는 블록**을 만들어요. 본문에는 `⟦code:abc12⟧` 한 줄만 남고, 저장·미리보기 때 원래 코드 블록 문법으로 바뀌어서 저장 형식은 그대로예요(예전 글도 그대로 열려요). 블록마다 종류(HTML/ASCII/코드) · 접기 · 글 속 높이 · 삭제가 있고, 본문에서 자리를 지우면 “본문에 다시 넣기”가 떠요. 기존 `코드(HTML)` 모드(글 전체를 HTML 한 덩어리로)는 그대로 있어요.
+- **포인트 색 단계 제목이 세로로 나오던 문제**: 카드 미리보기의 격자 CSS 충돌이라 `.card.preview-card` 로 고쳤어요.
+- **미리보기 방지** (3단계 `공개 · 색` 에서 글마다 켜요)
+  - `글 미리보기 가리기` (`hideText`): 메인 목록 · 내 글/작성자 목록 · 3D 벽에서 본문 대신 안내가 나오고, 링크 공유 설명(og)도 가려요.
+  - `사진 미리보기 가리기` (`hideImages`): 목록에선 사진을 **아예 불러오지 않고** `[사진]` 자리만, 글 안에선 흐리게 가렸다가 눌러야(Enter 도 가능) 보여요. 링크 공유 사진(og)도 사이트 기본 사진으로 바꿔요.
+- **이전 글 인용**: 툴바 `↩` → 내가 쓴 글 목록에서 골라 인용 카드(<code>&gt; ↪ [제목](링크)</code> + 발췌)로 넣어요. 공개 글만 앞부분을 넣고, 그 밖의 글은 제목 + 링크만 넣어서 비공개 내용이 새지 않아요.
+- **글자 크기 리모콘** (`remote.js`): 글 화면 오른쪽 아래 `Aa` 버튼 → 80~180%(5%씩) 조절, 기본으로 되돌리기, 끌어서 옮기기. 이 브라우저에 기억돼요(`loog.fs`).
+- ⚠ `firestore.rules` 를 다시 게시해 주세요. 새 필드(`hideText`, `hideImages`)가 허용 목록에 들어 있어요(이번엔 5차의 새 스킨 id 도 함께 필요해요).

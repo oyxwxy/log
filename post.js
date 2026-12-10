@@ -3,11 +3,12 @@ import { h, mdLite, formatDate, excerpt, setMeta, toast, copyText, postShareUrl 
 import { getPost, deletePost, session, isAdmin, getSite } from './store.js';
 import { skinOf, visOf } from './skins.js';
 import { commentsSection } from './comments.js';
-import { decoFor, prizeLine, openArticle, whoVar } from './postlook.js';
+import { decoFor, prizeLine, openArticle, whoVar, bindVeil } from './postlook.js';
 import { unlockText, rememberPw, knownPw } from './lock.js';
 import { LOCK_ART } from './ascii-art.js';
 import { unlockPanel } from './keypad3d.js';
 import { attachExcerpt } from './excerpt-card.js';
+import { fontRemote } from './remote.js';
 
 export default async function postView(ctx) {
   const { bg, navigate } = ctx;
@@ -30,8 +31,9 @@ export default async function postView(ctx) {
   const url = postShareUrl(post.id);
   setMeta({
     title: post.ogTitle || post.title,
-    desc: post.ogDesc || (post.locked ? '비밀번호가 걸린 글이에요.' : excerpt(post.body, 120)) || site.ogDesc,
-    image: post.ogImage || site.ogImage || '',
+    // 미리보기 방지: 링크를 공유했을 때 보이는 설명·사진에도 글 내용이 새지 않게 해요
+    desc: post.hideText ? '미리보기가 가려진 글이에요.' : post.ogDesc || (post.locked ? '비밀번호가 걸린 글이에요.' : excerpt(post.body, 120)) || site.ogDesc,
+    image: post.hideImages ? site.ogImage || '' : post.ogImage || site.ogImage || '',
     url,
   });
 
@@ -68,7 +70,7 @@ export default async function postView(ctx) {
 
   // 본문 그리기 — 비밀번호 글이면 잠금 화면 → 풀면 본문
   const showBody = (text) => {
-    bodyEl.innerHTML = mdLite(text);
+    bodyEl.innerHTML = mdLite(text, { veil: !!post.hideImages });
     mountComments();
   };
   let pinUi = null;
@@ -95,6 +97,8 @@ export default async function postView(ctx) {
       try { showBody(await unlockText(post.body, post.enc, saved)); } catch (e) { lockUi(); }
     } else lockUi();
   } else showBody(post.body);
+  const fsr = fontRemote(article); // 글자 크기 리모콘
+  bindVeil(bodyEl); // 사진 미리보기 방지: 가려진 사진은 눌러야 보여요
   // 글에서 문장을 드래그하면 뜨는 '발췌 이미지' 버튼 + 아래 버튼
   const xc = attachExcerpt({ bodyEl, post });
   // 수정/삭제 (링크 복사는 오른쪽 위 아스키아트를 눌러요)
@@ -121,6 +125,7 @@ export default async function postView(ctx) {
     destroy() {
       pinUi?.destroy();
       xc.destroy();
+      fsr.destroy();
       comments?.destroy?.();
       document.body.classList.remove('dark-skin');
       bg.setTheme('light');
