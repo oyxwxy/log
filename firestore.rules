@@ -82,7 +82,8 @@ service cloud.firestore {
         && str(d.title, 1, 120)
         && ((d.get('locked', false) == true) ? str(d.body, 1, 400000) : str(d.body, 0, 60000))
         && d.skin in ['sticky', 'paper', 'dial', 'map', 'slot', 'terminal',
-                   'win95', 'pantone', 'idcard', 'folder', 'ticket', 'messenger']
+                   'win95', 'pantone', 'idcard', 'folder', 'ticket', 'messenger',
+                   'strawberry', 'sdcard', 'iphone', 'phone', 'lined']
         && d.visibility in ['public', 'members', 'unlisted', 'private']
         && str(d.authorName, 1, 24)
         && str(d.ogTitle, 0, 120)

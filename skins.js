@@ -14,6 +14,12 @@ export const SKINS = [
   { id: 'folder',    name: '서류철',     desc: '클립 · 포스트잇 · 도장',         shape: 'spiral', dark: false, glyph: '▤' },
   { id: 'ticket',    name: '트랙리스트', desc: '구멍 뚫린 종이 + 바코드',        shape: 'ico',    dark: false, glyph: '▥' },
   { id: 'messenger', name: '메신저',     desc: '옛날 채팅창, 말풍선 대신 한 줄', shape: 'rings',  dark: false, glyph: '☺' },
+  // 6차: 남은 레퍼런스 — 딸기 노트(DS) · SD카드 · 아이폰 메모 · 피처폰 문자 · 줄노트 + 클립
+  { id: 'strawberry', name: '딸기노트',  desc: '분홍 스프링 노트, 딸기 메뉴',     shape: 'spiral', dark: false, glyph: '♡' },
+  { id: 'sdcard',    name: 'SD카드',     desc: '금색 단자가 달린 메모리 카드',    shape: 'ico',    dark: false, glyph: '▰' },
+  { id: 'iphone',    name: '아이폰 메모', desc: '둥근 베젤 + 노란 메모 앱',       shape: 'rings',  dark: false, glyph: '▯' },
+  { id: 'phone',     name: '피처폰',     desc: '주황 제목줄 문자 화면',           shape: 'knot',   dark: false, glyph: '☎' },
+  { id: 'lined',     name: '줄노트',     desc: '줄 노트 + 종이 클립 · 집게',      shape: 'spiral', dark: false, glyph: '≣' },
 ];
 
 export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];

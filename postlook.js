@@ -13,6 +13,10 @@ export function decoFor(skinId, onCopy, opt = {}) {
     skinId === 'idcard' ? [h('i', { class: 'deco id-lanyard' }), h('i', { class: 'deco id-clip' }), h('span', { class: 'deco id-title' }, 'MEMBER\nCARD')] : null,
     skinId === 'folder' ? [h('i', { class: 'deco fd-stain' }), h('i', { class: 'deco fd-clip' }), h('span', { class: 'deco fd-stamp' }, 'ARCHIVED')] : null,
     skinId === 'ticket' ? h('span', { class: 'deco tk-top' }, 'LOOG RECORDS · ARCHIVE') : null,
+    // 6차 스킨
+    skinId === 'sdcard' ? h('i', { class: 'deco sd-tab' }) : null,
+    skinId === 'iphone' ? [h('span', { class: 'deco ip-status' }, h('b', {}, '9:41'), h('i', {}, '●●●  ▮')), h('span', { class: 'deco ip-nav' }, h('b', {}, '‹ 메모'), h('b', {}, '완료'))] : null,
+    skinId === 'lined' ? [h('i', { class: 'deco ln-clip' }), h('i', { class: 'deco ln-bclip' })] : null,
     // 오른쪽 위 아스키아트를 누르면 링크가 복사돼요 (onCopy 가 있을 때)
     onCopy
       ? h('button', { type: 'button', class: 'deco post-ico copy', title: '링크 복사', 'aria-label': '링크 복사', onClick: onCopy }, art)

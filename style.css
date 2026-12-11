@@ -892,7 +892,8 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .deco.id-title { top: 2.1rem; left: 1.5rem; font: 800 1.6rem/0.98 var(--f-ui); letter-spacing: -0.02em; color: var(--acc); white-space: pre; }
 .post.skin-idcard .post-ico, .post.skin-idcard button.deco.post-ico.copy { top: 2.1rem; right: 1.5rem; }
 .post.skin-idcard .post-head { min-height: 0; padding-right: 0; }
-.post.skin-idcard .post-head h1 { padding-bottom: 0.2rem; border-bottom: 1px solid rgba(17, 21, 19, 0.35); font: 700 1.5rem/1.35 var(--f-display); }
+.post.skin-idcard .post-head h1 { padding-bottom: 0.2rem; border-bottom: 1px solid rgba(17, 21, 19, 0.35); font: 400 1.7rem/1.3 var(--f-hand); }
+.post.skin-idcard .meta { font-family: var(--f-hand); font-size: 1.15rem; }
 .post.skin-idcard .post-head h1::before, .post.skin-idcard .meta > :first-child::before, .post.skin-idcard .meta time::before { display: block; color: var(--acc); font: 400 0.68rem/1.5 var(--f-mono); letter-spacing: 0.1em; }
 .post.skin-idcard .post-head h1::before { content: 'NAME'; }
 .post.skin-idcard .meta > :first-child::before { content: 'BY'; } .post.skin-idcard .meta time::before { content: 'SINCE'; }
@@ -900,21 +901,21 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 .card.skin-idcard::after { content: ''; position: absolute; top: 0.5rem; left: 50%; width: 2.6rem; height: 0.5rem; margin-left: -1.3rem; border-radius: 99px; background: rgba(17, 21, 19, 0.5); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 /* ── 서류철: 겹친 종이 + 바인더 클립 + 핑크 포스트잇(제목) + 커피 자국 + 도장 ── */
-.post.skin-folder, .card.skin-folder { background: #f3f1ec; border: 1px solid #d8d4c8; border-radius: 6px; font-family: 'Courier New', Courier, var(--f-mono); }
+.post.skin-folder, .card.skin-folder { background: #f3f1ec; border: 1px solid #d8d4c8; border-radius: 6px; font-family: var(--f-type); }
 .post.skin-folder { padding: 2.2rem 1.4rem 4.4rem; margin-top: 1.6rem; box-shadow: 0 7px 0 -3px #e9e6dd, 0 13px 0 -6px #dedbd1, var(--shadow); }
-.post.skin-folder .post-head { position: relative; margin: 0 7.5rem 1.2rem 0; padding: 0.9rem 1rem 0.8rem; min-height: 0; background: color-mix(in srgb, var(--acc) 34%, #f7f2ec); box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.4); transform: rotate(-0.8deg); font-family: 'Courier New', Courier, var(--f-mono); }
-.post.skin-folder .post-head h1 { font: 700 1.15rem/1.4 'Courier New', Courier, var(--f-mono); }
+.post.skin-folder .post-head { position: relative; margin: 0 7.5rem 1.2rem 0; padding: 0.9rem 1rem 0.8rem; min-height: 0; background: color-mix(in srgb, var(--acc) 34%, #f7f2ec); box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.4); transform: rotate(-0.8deg); font-family: var(--f-type); }
+.post.skin-folder .post-head h1 { font: 700 1.15rem/1.4 var(--f-type); }
 .post.skin-folder .post-head h1::before { content: 'To: '; opacity: 0.6; }
-.post.skin-folder .post-body { font-family: 'Courier New', Courier, var(--f-mono); }
+.post.skin-folder .post-body { font-family: var(--f-type); }
 .deco.fd-clip { top: -1rem; left: 2.2rem; width: 3rem; height: 2.1rem; }
 .deco.fd-clip::before { content: ''; position: absolute; inset: 0; background: #17181a; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); }
 .deco.fd-clip::after { content: ''; position: absolute; top: -0.65rem; left: 0.75rem; right: 0.75rem; height: 1.2rem; border: 3px solid #b9bbc0; border-bottom: 0; border-radius: 99px 99px 0 0; }
 .deco.fd-stain { bottom: 2.2rem; left: 1.5rem; width: 8rem; height: 8rem; border-radius: 50%; border: 0.65rem solid rgba(177, 115, 60, 0.2); border-right-color: rgba(177, 115, 60, 0.07); box-shadow: inset 0 0 0 0.15rem rgba(150, 95, 45, 0.14); transform: rotate(18deg); }
-.deco.fd-stamp { right: 1.3rem; bottom: 1.3rem; padding: 0.3rem 1rem; border: 2px solid #d0342c; border-radius: 50%; color: #d0342c; font: 700 0.95rem 'Courier New', Courier, monospace; letter-spacing: 0.1em; opacity: 0.85; transform: rotate(-8deg); }
+.deco.fd-stamp { right: 1.3rem; bottom: 1.3rem; padding: 0.3rem 1rem; border: 2px solid #d0342c; border-radius: 50%; color: #d0342c; font: 700 1.05rem var(--f-hand); letter-spacing: 0.1em; opacity: 0.85; transform: rotate(-8deg); }
 .card.skin-folder { padding-top: 1.2rem; box-shadow: 0 5px 0 -2px #e6e3d9, 0 9px 0 -4px #dad7cc, var(--shadow); }
 .card.skin-folder::after { content: ''; position: absolute; top: -0.45rem; left: 1.2rem; width: 1.7rem; height: 1.1rem; background: #17181a; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); }
-.card.skin-folder h3 { font-family: 'Courier New', Courier, var(--f-mono); }
-.card.skin-folder .md.body { font-family: 'Courier New', Courier, var(--f-mono); }
+.card.skin-folder h3 { font-family: var(--f-type); }
+.card.skin-folder .md.body { font-family: var(--f-type); }
 
 /* ── 트랙리스트: 왼쪽 바인더 구멍 + 모노 활자 + 가는 검은 선 + 바코드 (Slapfunk · Tracklist) ── */
 .post.skin-ticket, .card.skin-ticket {
@@ -923,16 +924,16 @@ button.card-ico.copy { font: 400 0.52rem/1 var(--f-mono); letter-spacing: 0; whi
 }
 .post.skin-ticket { padding: 1.3rem 1.4rem 1.2rem 3.6rem; }
 .post.skin-ticket .post-head { margin-top: 2.4rem; min-height: 0; padding: 0.8rem 0; border-top: 1.5px solid #1b1d1c; border-bottom: 1.5px solid #1b1d1c; text-align: center; }
-.post.skin-ticket .post-head h1 { font: 400 1.35rem/1.4 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase; }
+.post.skin-ticket .post-head h1 { font: 400 1.35rem/1.4 var(--f-type); letter-spacing: 0.14em; text-transform: uppercase; }
 .post.skin-ticket .meta { justify-content: center; gap: 1.4rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .post.skin-ticket .meta > :first-child::before { content: 'ARTIST  '; opacity: 0.55; } .post.skin-ticket .meta time::before { content: 'DATE  '; opacity: 0.55; }
-.post.skin-ticket .post-body { font-family: var(--f-mono); line-height: 1.75; }
-.post.skin-ticket::after { content: 'NO. 1106  ·  LOOG ARCHIVE'; display: block; margin-top: 1.6rem; padding-top: 2.6rem; background: repeating-linear-gradient(90deg, #1b1d1c 0 2px, transparent 2px 5px, #1b1d1c 5px 6px, transparent 6px 8px, #1b1d1c 8px 11px, transparent 11px 13px) top left / 100% 2.1rem no-repeat; font: 400 0.7rem var(--f-mono); letter-spacing: 0.2em; }
-.deco.tk-top { top: 1.2rem; left: 3.6rem; font: 400 0.72rem var(--f-mono); letter-spacing: 0.22em; }
+.post.skin-ticket .post-body { font-family: var(--f-type); line-height: 1.75; }
+.post.skin-ticket::after { content: 'NO. 1106  ·  LOOG ARCHIVE'; display: block; margin-top: 1.6rem; padding-top: 2.6rem; background: repeating-linear-gradient(90deg, #1b1d1c 0 2px, transparent 2px 5px, #1b1d1c 5px 6px, transparent 6px 8px, #1b1d1c 8px 11px, transparent 11px 13px) top left / 100% 2.1rem no-repeat; font: 400 0.7rem var(--f-type); letter-spacing: 0.2em; }
+.deco.tk-top { top: 1.2rem; left: 3.6rem; font: 400 0.72rem var(--f-type); letter-spacing: 0.22em; }
 .post.skin-ticket .post-ico, .post.skin-ticket button.deco.post-ico.copy { top: 0.9rem; right: 1.2rem; }
 .card.skin-ticket { padding-left: 2.8rem; }
-.card.skin-ticket h3 { font: 400 1rem var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; }
-.card.skin-ticket .md.body { font-family: var(--f-mono); }
+.card.skin-ticket h3 { font: 400 1rem var(--f-type); letter-spacing: 0.1em; text-transform: uppercase; }
+.card.skin-ticket .md.body { font-family: var(--f-type); }
 
 /* ── 메신저: 파란 제목줄 + 연노랑 대화창 + “이름 : 말” 한 줄씩 + 아래 도구줄 (싸이월드·네이트온 시절) ── */
 .post.skin-messenger, .card.skin-messenger { background: #fffef1; border: 2px solid #b8b27a; border-radius: 6px; }
@@ -1068,3 +1069,101 @@ pre.ascii-art { overflow-x: auto; }
 .spk-dot { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.4rem; border-radius: 50%; }
 .spk-x { padding: 0.3rem 0.65rem 0.3rem 0.3rem; color: var(--ink-2); } .spk-x:hover { color: var(--pink-d); }
 .spk-add { display: flex; gap: 0.4rem; } .spk-add input { flex: 1; }
+
+/* ═════════ 9차: 글꼴(조선굴림체 · 그리운X국한박 뚜레) + 남은 레퍼런스 스킨 5종 ═════════
+   조선굴림체: 조선일보(눈누)  |  그리운X국한박 뚜레: 그리운 × 국립한글박물관(눈누) — 둘 다 웹사이트 임베딩 허용, 글꼴 파일 개작·판매 금지 */
+@font-face { font-family: 'JoseonGulim'; font-weight: 100 900; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/ChosunGu.woff') format('woff'),
+       url('https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/ChosunGu.woff') format('woff'); }
+@font-face { font-family: 'GeuriunTture'; font-weight: 100 900; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2607161334@x-7/x/GriunXHangeulDDURAE-Regular.woff2') format('woff2'),
+       url('https://fastly.jsdelivr.net/gh/Project-Noonnu/2607161334@x-7/x/GriunXHangeulDDURAE-Regular.woff2') format('woff2'); }
+:root {
+  --f-type: 'JoseonGulim', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', monospace;
+  --f-hand: 'GeuriunTture', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', cursive;
+}
+
+/* 밝게 고정 (종이·화면 느낌) */
+.post:is(.skin-strawberry, .skin-iphone, .skin-phone, .skin-lined),
+.card:is(.skin-strawberry, .skin-iphone, .skin-phone, .skin-lined) {
+  color-scheme: light; --ink: #111513; --ink-2: #5b6360; --line: rgba(17, 21, 19, 0.14); --tint-1: rgba(17, 21, 19, 0.035);
+  --tint-2: rgba(17, 21, 19, 0.06); --tint-3: rgba(17, 21, 19, 0.16); --green-d: #0b8f55; --pink-d: #d6246f; --card-solid: #fff; color: var(--ink);
+}
+/* 어둡게 고정 (SD카드) */
+.post.skin-sdcard, .card.skin-sdcard {
+  color-scheme: dark; --ink: #f3efe6; --ink-2: #b8b2a4; --line: rgba(255, 255, 255, 0.16); --tint-1: rgba(255, 255, 255, 0.05);
+  --tint-2: rgba(255, 255, 255, 0.09); --tint-3: rgba(255, 255, 255, 0.24); --green-d: #ffd76a; --pink-d: #ff8fb8; --card-solid: #33322f; color: var(--ink);
+}
+
+/* ── 딸기노트: 분홍 스프링 노트 + 초록 날짜줄 + 줄 선 (닌텐도 DS 딸기 레시피 화면) ── */
+.post.skin-strawberry, .card.skin-strawberry {
+  --ink: #5a2433; --ink-2: #a1566b; border: 3px solid #ea7f98; border-radius: 16px;
+  background: radial-gradient(circle at 50% 50%, #b8445f 0 0.27rem, #fff 0.28rem 0.46rem, transparent 0.47rem) 0.35rem 0.4rem / 1.2rem 2.2rem repeat-y, #ffe4ea;
+}
+.post.skin-strawberry { padding-left: 3.6rem; }
+.post.skin-strawberry .post-head h1 { padding-bottom: 0.3rem; border-bottom: 2px dotted #ea7f98; font: 800 1.5rem/1.3 var(--f-display); color: #c2294e; }
+.post.skin-strawberry .meta { margin-top: 0.7rem; padding: 0.3rem 0.7rem; background: #cfeab8; border-block: 2px dotted #86b95f; border-radius: 4px; color: #3f6b2c; }
+.post.skin-strawberry .meta::before { content: '★★★★★'; margin-right: 0.6rem; letter-spacing: 0.1em; }
+.post.skin-strawberry .post-body { line-height: 1.9; background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.9em - 1px), rgba(234, 127, 152, 0.42) calc(1.9em - 1px), rgba(234, 127, 152, 0.42) 1.9em); }
+.post.skin-strawberry .md p { margin: 0 0 1.9em; }
+.post.skin-strawberry::after { content: '♥ ♥ ♥   LOOG 레시피'; display: block; margin-top: 1.4rem; padding: 0.5rem 0.9rem; border: 2px solid #ea7f98; border-radius: 10px; background: #fff7f9; color: #c2294e; font: 400 0.95rem var(--f-mono); }
+.post.skin-strawberry .post-ico, .post.skin-strawberry button.deco.post-ico.copy { color: #c2294e; }
+.card.skin-strawberry { padding-left: 2.8rem; }
+.card.skin-strawberry h3 { color: #c2294e; font-family: var(--f-display); }
+
+/* ── SD카드: 어두운 카드 + 잘린 모서리 + 금색 단자 + 옆 스위치 ── */
+.post.skin-sdcard { margin-top: 0.4rem; padding: 5.6rem 1.7rem 1.8rem; border: 0; border-radius: 12px; background: linear-gradient(#41403d, #33322f); box-shadow: none; clip-path: polygon(0 2.8rem, 2.8rem 0, 100% 0, 100% 100%, 0 100%); }
+.post.skin-sdcard::before { content: ''; position: absolute; top: 1.1rem; left: 4rem; right: 1.9rem; height: 2.5rem; border-radius: 3px; background: repeating-linear-gradient(90deg, #dcae4b 0, #dcae4b 1.1rem, #4d4838 1.1rem, #4d4838 1.3rem); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28); }
+.deco.sd-tab { right: 0; top: 46%; width: 0.45rem; height: 2.2rem; background: #d8a93f; border-radius: 3px 0 0 3px; }
+.post.skin-sdcard .post-head { min-height: 0; padding-right: 0; text-align: center; }
+.post.skin-sdcard .meta { justify-content: center; }
+.post.skin-sdcard .post-ico, .post.skin-sdcard button.deco.post-ico.copy { top: 4.2rem; right: 1.5rem; color: #ffd76a; }
+.card.skin-sdcard { padding-top: 1.9rem; border: 0; border-radius: 8px; background: linear-gradient(#41403d, #33322f); clip-path: polygon(0 1.2rem, 1.2rem 0, 100% 0, 100% 100%, 0 100%); }
+.card.skin-sdcard::after { content: ''; position: absolute; top: 0.5rem; left: 1.9rem; right: 0.9rem; height: 0.8rem; border-radius: 2px; background: repeating-linear-gradient(90deg, #dcae4b 0, #dcae4b 0.6rem, #4d4838 0.6rem, #4d4838 0.72rem); }
+
+/* ── 아이폰 메모: 검은 베젤 + 다이내믹 아일랜드 + 노란 ‘메모’ 머리줄 ── */
+.post.skin-iphone { margin-top: 1rem; padding: 5.6rem 1.4rem 1.7rem; border: 9px solid #0b0b0c; border-radius: 40px; background: #fff; box-shadow: 0 0 0 2px #3a3b3c, var(--shadow); font-family: var(--f-ui); }
+.post.skin-iphone::before { content: ''; position: absolute; top: 0.65rem; left: 50%; width: 6.4rem; height: 1.55rem; margin-left: -3.2rem; border-radius: 99px; background: #0b0b0c; }
+.post.skin-iphone::after { content: ''; display: block; width: 8.5rem; height: 0.34rem; margin: 1.8rem auto 0; border-radius: 99px; background: #0b0b0c; }
+.deco.ip-status { top: 1rem; left: 1.7rem; right: 1.7rem; display: flex; justify-content: space-between; font: 700 0.85rem var(--f-ui); }
+.deco.ip-status i { font-style: normal; letter-spacing: 0.05em; }
+.deco.ip-nav { top: 3.1rem; left: 1.4rem; right: 1.4rem; display: flex; justify-content: space-between; font: 400 1.05rem var(--f-ui); color: #e5a400; }
+.deco.ip-nav b { font-weight: 400; }
+.post.skin-iphone .post-head { min-height: 0; padding-right: 6.5rem; }
+.post.skin-iphone .post-head h1 { font: 800 1.85rem/1.2 var(--f-ui); letter-spacing: -0.02em; }
+.post.skin-iphone .post-ico, .post.skin-iphone button.deco.post-ico.copy { top: 5.2rem; right: 1.5rem; color: #e5a400; }
+.post.skin-iphone .md a { color: #e5a400; }
+.card.skin-iphone { padding-top: 1.8rem; border: 6px solid #0b0b0c; border-radius: 26px; background: #fff; }
+.card.skin-iphone::after { content: ''; position: absolute; top: 0.45rem; left: 50%; width: 3.2rem; height: 0.7rem; margin-left: -1.6rem; border-radius: 99px; background: #0b0b0c; }
+
+/* ── 피처폰: 회색 폴더폰 몸체 + 주황 제목줄 + 분홍 테두리 화면 + 소프트키 (사랑/우정 문자 화면) ── */
+.post.skin-phone { padding: 2.6rem 1.1rem 2.2rem; border: 2px solid #b4b0a1; border-radius: 30px; background: linear-gradient(#ede9df, #d6d2c3); box-shadow: inset 0 2px 0 #fff, var(--shadow); font-family: var(--f-mono); }
+.post.skin-phone::before { content: ''; position: absolute; top: 1.05rem; left: 50%; width: 4.2rem; height: 0.55rem; margin-left: -2.1rem; border-radius: 99px; background: #9b988c; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35); }
+.post.skin-phone .post-head { position: relative; display: flex; flex-direction: column; justify-content: center; margin: 0; min-height: 5.3rem; padding: 0.5rem 6.4rem 0.5rem 2.4rem; border: 2px solid #c9672a; border-bottom: 0; border-radius: 10px 10px 0 0; background: linear-gradient(#f9b866, #e9792c); color: #fff; text-align: center; }
+.post.skin-phone .post-head::before, .post.skin-phone .post-head::after { position: absolute; top: 50%; translate: 0 -50%; color: #fff; font-size: 0.9rem; }
+.post.skin-phone .post-head::before { content: '◀'; left: 0.7rem; } .post.skin-phone .post-head::after { content: '▶'; right: 0.7rem; }
+.post.skin-phone .post-head h1 { font: 800 1.1rem/1.4 var(--f-mono); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.post.skin-phone .meta { justify-content: center; color: rgba(255, 255, 255, 0.9); }
+.post.skin-phone .post-body { margin: 0; padding: 0.9rem 1rem 0; overflow: hidden; border: 2px solid #c9672a; border-top: 0; border-radius: 0 0 10px 10px; background: #fff; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #e98ab0; font-family: var(--f-mono); font-weight: 700; }
+.post.skin-phone .post-body::after { content: 'SMS                  취소'; white-space: pre; display: block; margin: 1.2rem -1rem 0; padding: 0.45rem 1rem; background: linear-gradient(#fbd1da, #f29a54); color: #fff; font: 800 0.95rem var(--f-mono); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.post.skin-phone .post-ico, .post.skin-phone button.deco.post-ico.copy { top: 3.2rem; right: 1.8rem; color: #fff; }
+.card.skin-phone { padding-top: 2.5rem; border: 2px solid #b4b0a1; border-radius: 20px; background: linear-gradient(#ede9df, #d6d2c3); font-family: var(--f-mono); }
+.card.skin-phone::after { content: ''; position: absolute; top: 0.9rem; left: 1rem; right: 1rem; height: 1.1rem; border-radius: 8px 8px 0 0; background: linear-gradient(#f9b866, #e9792c); }
+
+/* ── 줄노트: 줄 있는 종이 + 빨간 여백선 + 종이 클립 + 집게 ── */
+.post.skin-lined { margin-top: 1.8rem; padding: 2.6rem 1.6rem 1.5rem 3.6rem; border: 1px solid #d9d9d2; border-radius: 3px; background: #fdfdfa; box-shadow: 0 7px 0 -3px #efeee8, var(--shadow); font-family: var(--f-type); }
+.post.skin-lined::before { content: ''; position: absolute; top: 0; bottom: 0; left: 2.7rem; width: 1px; background: rgba(224, 90, 90, 0.45); }
+.post.skin-lined .post-body { line-height: 1.9; background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.9em - 1px), rgba(110, 135, 170, 0.35) calc(1.9em - 1px), rgba(110, 135, 170, 0.35) 1.9em); font-family: var(--f-type); }
+.post.skin-lined .md p { margin: 0 0 1.9em; }
+.deco.ln-clip { top: -1.2rem; left: 1.4rem; width: 1.6rem; height: 4.4rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 44'%3E%3Cpath d='M12.5 6v28a5.5 5.5 0 0 1-11 0V9a3.6 3.6 0 0 1 7.2 0v23a1.7 1.7 0 0 1-3.4 0V12' fill='none' stroke='%23a9aeb3' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / contain; }
+.deco.ln-bclip { top: -1rem; right: 1.6rem; width: 3rem; height: 2.1rem; }
+.deco.ln-bclip::before { content: ''; position: absolute; inset: 0; background: #17181a; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); }
+.deco.ln-bclip::after { content: ''; position: absolute; top: -0.65rem; left: 0.75rem; right: 0.75rem; height: 1.2rem; border: 3px solid #b9bbc0; border-bottom: 0; border-radius: 99px 99px 0 0; }
+.card.skin-lined { padding-left: 2.8rem; border: 1px solid #d9d9d2; border-radius: 3px; background: repeating-linear-gradient(to bottom, #fdfdfa 0, #fdfdfa 1.7rem, rgba(110, 135, 170, 0.3) 1.7rem, rgba(110, 135, 170, 0.3) calc(1.7rem + 1px)); font-family: var(--f-type); }
+.card.skin-lined::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2rem; width: 1px; background: rgba(224, 90, 90, 0.45); }
+.card.skin-lined h3, .card.skin-lined .md.body { font-family: var(--f-type); }
+
+@media (max-width: 520px) {
+  .post.skin-strawberry { padding-left: 3.1rem; }
+  .post.skin-sdcard { padding-left: 1.2rem; padding-right: 1.2rem; }
+}
