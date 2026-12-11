@@ -1,6 +1,6 @@
 // 내 페이지: 처음엔 '프로필'(사진·이름·소개 + 내가 쓴 글)이 떠요. 수정은 버튼을 눌러야 열려요.
 // 관리자가 '코드 공유'를 켜 준 회원에게만 추천인 코드 패널이 보여요.
-import { h, toast, formatDate, excerpt, clip } from './util.js';
+import { h, toast, formatDate, excerpt, clip, accentStyle } from './util.js';
 import {
   session, signOut, listMyPosts, deletePost, isAdmin, saveProfile, uploadImage, refreshProfile,
   canShareInvite, listMyInvites, createInvite, INVITE_MAX_MEMBER,
@@ -159,7 +159,7 @@ export default async function meView(ctx) {
       wall?.destroy(); wall = null;
       if (hasPosts) { wall = memoWall(posts, (p) => navigate(`/p/${p.id}`)); wallBox.replaceChildren(wall.el); } else wallBox.replaceChildren();
       list.replaceChildren(...(posts.length
-        ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: `--acc:${p.accent || acc}` },
+        ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: accentStyle(p.accent, acc) },
             h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
             h('div', { class: 'item-main' },
               h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),

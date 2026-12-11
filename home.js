@@ -8,6 +8,7 @@ import { createNav, accentOf, GREEN, PINK, PAGE } from './nav3d.js';
 import { SKINS } from './skins.js';
 import { ICON } from './ascii-art.js';
 import { whoVar } from './postlook.js';
+import { accentStyle } from './util.js';
 import { openExcerptDialog, closeExcerptDialog } from './excerpt-card.js';
 
 // 입장 구역(왼쪽 → 오른쪽) — 둘 다 팝업(모달)으로 열려요. id 는 nav3d.js 의 BUILDERS 와 같아요.
@@ -118,7 +119,7 @@ export default async function home(ctx) {
       ? h('b', {}, anon ? '익명' : p.authorName || 'anonymous')
       : h('a', { class: 'name', href: `/u/${p.authorUid}`, 'data-link': '' }, p.authorName || 'anonymous');
     const slot = h('li', { class: 'slot', style: `--i:${n % 10};--d:${Math.min(n, 12)}` },
-      h('article', { class: `card skin-${skinId}`, style: `--acc:${acc};${whoVar(anon ? '익명' : p.authorName)}` },
+      h('article', { class: `card skin-${skinId}`, style: `${accentStyle(p.accent, acc)};${whoVar(anon ? '익명' : p.authorName)}` },
         p.demo
           ? h('pre', { class: 'card-ico', 'aria-hidden': 'true' }, (ICON[skinId] || ICON.sticky).join('\n'))
           : h('button', { type: 'button', class: 'card-ico copy', title: '링크 복사', 'aria-label': '링크 복사',

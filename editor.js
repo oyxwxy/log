@@ -2,7 +2,7 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS } from './util.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6 } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
@@ -73,7 +73,7 @@ export default async function editor(ctx) {
       step: 1,
       skin: original?.skin || storage.get('loog.skin') || 'sticky',
       visibility: original?.visibility || 'public',
-      accent: original?.accent || session.profile?.accent || storage.get('loog.accent') || '#1fd17f',
+      accent: original ? (isHex6(original.accent) ? original.accent : '') : '', // ''(없음) = 스킨 고유 색
       lock: !!original?.locked,
       password: initialPw, // 수정 중인 글의 기존 비밀번호(비워 두면 그대로 유지)
       comments: !original?.noComments,
@@ -494,7 +494,7 @@ export default async function editor(ctx) {
       bg.setTheme(skin.dark ? 'dark' : 'light');
       document.body.classList.toggle('dark-skin', !!skin.dark);
       skinBtn.textContent = `${skin.glyph} 모양 고르기 · ${skin.name}`;
-      const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${state.accent};${whoVar(state.anonymous ? '익명' : session.profile?.displayName || '나')}` },
+      const article = h('article', { class: `post skin-${skin.id}`, style: `${accentStyle(state.accent)};${whoVar(state.anonymous ? '익명' : session.profile?.displayName || '나')}` },
         ...decoFor(skin.id, null, { accent: state.accent }),
         h('header', { class: 'post-head' },
           h('h1', {}, titleIn.value.trim() || '(제목 없음)'),
@@ -564,7 +564,16 @@ export default async function editor(ctx) {
     const hideTextRow = toggleRow('[~] 글 미리보기 가리기', () => state.hideText, (v) => { state.hideText = v; drawCard(); }, '메인·내 글 목록에서 본문을 보여 주지 않고, 링크를 공유했을 때 뜨는 설명도 가려요.');
     const hideImgRow = toggleRow('[~] 사진 미리보기 가리기', () => state.hideImages, (v) => { state.hideImages = v; drawCard(); }, '목록에선 사진을 불러오지 않고, 글 안에선 흐리게 가렸다가 눌러야 보여요.');
 
-    const cp = colorPicker({ value: state.accent, onChange(c) { state.accent = c; storage.set('loog.accent', c); drawCard(); } });
+    const cp = colorPicker({ value: state.accent || '#1fd17f', onChange(c) { state.accent = c; paintAcc(); drawCard(); } });
+    // 포인트 색: 정하면 스킨 색 전체가 그 색을 따라가고, ‘없음’이면 스킨 고유 색이에요
+    const accNone = h('button', { type: 'button', class: 'chip-btn', onClick() { state.accent = ''; paintAcc(); drawCard(); } }, '포인트 색 없음');
+    const accHint = h('small', { class: 'hint' });
+    function paintAcc() {
+      const none = !state.accent;
+      accNone.classList.toggle('on', none); accNone.setAttribute('aria-pressed', String(none));
+      accHint.textContent = none ? '스킨 고유 색을 그대로 써요. 아래에서 색을 고르면 스킨 전체가 그 색으로 바뀌어요.' : '고른 색에 맞춰 스킨의 색이 모두 바뀌어요.';
+      cp.el.classList.toggle('dim', none);
+    }
 
     // 목록 카드 미리보기(색·모양·잠금이 같이 보여요)
     const cardName = h('b', {}, session.profile?.displayName || '나');
@@ -576,8 +585,7 @@ export default async function editor(ctx) {
     function drawCard() {
       cardName.textContent = state.anonymous ? '익명' : (session.profile?.displayName || '나');
       card.className = `card preview-card skin-${state.skin}`;
-      card.style.setProperty('--acc', state.accent);
-      card.style.setProperty('--who', JSON.stringify(state.anonymous ? '익명' : session.profile?.displayName || '나'));
+      card.setAttribute('style', `${accentStyle(state.accent)};${whoVar(state.anonymous ? '익명' : session.profile?.displayName || '나')}`);
       cardIco.textContent = ICON[state.skin].join('\n');
       cardTitle.textContent = titleIn.value.trim();
       cardBody.className = 'md body' + (getBody().length > 700 ? ' clip' : '');
@@ -590,7 +598,7 @@ export default async function editor(ctx) {
         h('h2', {}, '공개 범위'), visSeg, visNote,
         h('div', { class: 'toggles' }, anonRow.el, lockRow.el, pwBox, cmtRow.el, reactRow.el, hideTextRow.el, hideImgRow.el)),
       h('section', { class: 'panel-card' },
-        h('h2', {}, '포인트 색'), cp.el,
+        h('h2', {}, '포인트 색'), h('div', { class: 'acc-row' }, accNone), accHint, cp.el,
         h('div', { class: 'card-prev' }, card)),
       h('div', { class: 'wiz-nav' },
         h('button', { class: 'btn ghost', type: 'button', onClick() { go(2); } }, '← 모양으로'),
@@ -648,7 +656,7 @@ export default async function editor(ctx) {
         bg.setShape('rings'); bg.setTheme('light');
         document.body.classList.remove('dark-skin');
       }
-      if (n === 3) { drawVis(); drawPw(); lockRow.paint(); anonRow.paint(); cmtRow.paint(); reactRow.paint(); hideTextRow.paint(); hideImgRow.paint(); drawCard(); }
+      if (n === 3) { drawVis(); drawPw(); paintAcc(); lockRow.paint(); anonRow.paint(); cmtRow.paint(); reactRow.paint(); hideTextRow.paint(); hideImgRow.paint(); drawCard(); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 

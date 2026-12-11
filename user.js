@@ -1,5 +1,5 @@
 // 사용자 프로필 페이지: 이름 · 소개 · 포인트 컬러 · 올린 글
-import { h, formatDate, excerpt, clip } from './util.js';
+import { h, formatDate, excerpt, clip, accentStyle } from './util.js';
 import { getUser, listUserPosts, session } from './store.js';
 import { skinOf } from './skins.js';
 import { memoWall, viewSwitch } from './wall.js';
@@ -32,7 +32,7 @@ export default async function userView(ctx) {
     hasPosts = posts.length > 0;
     if (hasPosts) { wall = memoWall(posts, (p) => navigate(`/p/${p.id}`)); wallBox.replaceChildren(wall.el); }
     list.replaceChildren(...(posts.length
-      ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: `--acc:${p.accent || acc}` },
+      ? posts.map((p) => h('li', { class: `post-item skin-${p.skin}`, style: accentStyle(p.accent, acc) },
           h('pre', { class: 'item-ico', 'aria-hidden': 'true' }, (ICON[p.skin] || ICON.sticky).join('\n')),
           h('div', { class: 'item-main' },
             h('a', { class: 'my-title', href: `/p/${p.id}`, 'data-link': '' }, p.title),

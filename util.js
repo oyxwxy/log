@@ -641,3 +641,24 @@ export function makeDraggable(card, handle) {
     handle.addEventListener('pointercancel', up);
   });
 }
+
+
+// ───────────── 포인트 색 → 스킨 색 팔레트 ─────────────
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+export const isHex6 = (c) => HEX6.test(c || '');
+/** a 색 pct% + b 색 → '#rrggbb' */
+export function mixHex(a, pct, b) {
+  const p = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const A = p(a), B = p(b), t = pct / 100;
+  return '#' + A.map((v, i) => Math.round(v * t + B[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
+}
+/** 포인트 색 하나에서 스킨이 쓰는 색조를 뽑아요: k1~k3 밝은 색조, k4 포인트 색, k5~k6 어두운 색조, k7~k8 어두운 바탕 */
+export function accentPalette(hex) {
+  return { k1: mixHex(hex, 16, '#ffffff'), k2: mixHex(hex, 30, '#ffffff'), k3: mixHex(hex, 52, '#ffffff'), k4: hex,
+    k5: mixHex(hex, 78, '#000000'), k6: mixHex(hex, 30, '#000000'), k7: mixHex(hex, 16, '#1c1b1a'), k8: mixHex(hex, 20, '#3a3937') };
+}
+/** 글·카드의 style 속성에 넣는 포인트 색 변수. 포인트 색이 없으면 --acc 만(스킨 고유 색이 그대로 나와요) */
+export function accentStyle(accent, fallback = '#1fd17f') {
+  if (!isHex6(accent)) return `--acc:${fallback}`;
+  return `--acc:${accent};--acc-set:${accent};` + Object.entries(accentPalette(accent)).map(([k, v]) => `--${k}:${v}`).join(';');
+}

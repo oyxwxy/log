@@ -1,5 +1,5 @@
 // 글 화면 — 스킨별 장식 + 본문 + 공유 링크 + 댓글
-import { h, mdLite, formatDate, excerpt, setMeta, toast, copyText, postShareUrl } from './util.js';
+import { h, mdLite, formatDate, excerpt, setMeta, toast, copyText, postShareUrl, accentStyle } from './util.js';
 import { getPost, deletePost, session, isAdmin, getSite } from './store.js';
 import { skinOf, visOf } from './skins.js';
 import { commentsSection } from './comments.js';
@@ -41,7 +41,7 @@ export default async function postView(ctx) {
   const canEdit = !post.demo && session.user && (post.authorUid === session.user.uid || isAdmin());
 
   const bodyEl = h('div', { class: 'post-body md' });
-  const article = h('article', { class: `post skin-${skin.id}`, style: `--acc:${post.accent || '#1fd17f'};${whoVar(post.anonymous ? '익명' : post.authorName)}` });
+  const article = h('article', { class: `post skin-${skin.id}`, style: `${accentStyle(post.accent)};${whoVar(post.anonymous ? '익명' : post.authorName)}` });
   article.append(
     ...decoFor(skin.id, post.demo ? null : async () => toast((await copyText(url)) ? '링크를 복사했어요' : '복사하지 못했어요'), { accent: post.accent }),
     h('header', { class: 'post-head' },
@@ -111,7 +111,7 @@ export default async function postView(ctx) {
         try { await deletePost(post.id); toast('삭제했어요'); navigate('/'); } catch (e) { toast('삭제하지 못했어요.'); }
       },
     }, '삭제') : null,
-    h('button', { class: 'btn ghost', type: 'button', title: '글에서 문장을 드래그해도 돼요', onClick: () => xc.openFromButton() }, '발췌 이미지'));
+  );
 
   const back = h('a', { class: 'back', href: '/', 'data-link': '' }, '← 목록으로');
 
