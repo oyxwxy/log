@@ -65,14 +65,14 @@ function dragArea(el, onMove) {
 }
 
 /** colorPicker({ value, onChange }) → { el, set(hex), get() } */
-export function colorPicker({ value = '#1fd17f', onChange } = {}) {
+export function colorPicker({ value = '#1fd17f', onChange, compact = false, title = '' } = {}) {
   let cur = normalizeHex(value) || '#1fd17f';
   let hsv = hexToHsv(cur);
   const dot = h('i', { class: 'cp-dot' });
   const code = h('code', {});
-  const trigger = h('button', { type: 'button', class: 'cp-trigger', 'aria-haspopup': 'dialog' }, dot, code);
+  const trigger = h('button', { type: 'button', class: 'cp-trigger', 'aria-haspopup': 'dialog', ...(title ? { title, 'aria-label': title } : {}) }, dot, code);
   const pop = h('div', { class: 'cp-pop', role: 'dialog', 'aria-label': '색 고르기', hidden: true });
-  const el = h('span', { class: 'cp' }, trigger, pop);
+  const el = h('span', { class: 'cp' + (compact ? ' compact' : '') }, trigger, pop);
   const paintTrigger = () => { dot.style.background = cur; code.textContent = cur; };
 
   function build() {
