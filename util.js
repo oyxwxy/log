@@ -19,6 +19,16 @@ export const storage = {
 };
 
 // ───────────── DOM helpers ─────────────
+// append / prepend / replaceChildren 에 null·undefined·false 가 섞여도 "null" 글자가 화면에 찍히지 않게 걸러요
+for (const name of ['append', 'prepend', 'replaceChildren']) {
+  for (const proto of typeof Element === 'undefined' ? [] : [Element.prototype, DocumentFragment.prototype]) {
+    const orig = proto[name];
+    if (typeof orig !== 'function' || orig.__clean) continue;
+    const wrapped = function (...nodes) { return orig.apply(this, nodes.flat().filter((n) => n != null && n !== false)); };
+    wrapped.__clean = true;
+    proto[name] = wrapped;
+  }
+}
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 

@@ -65,15 +65,16 @@ function dragArea(el, onMove) {
 }
 
 /** colorPicker({ value, onChange }) → { el, set(hex), get() } */
-export function colorPicker({ value = '#1fd17f', onChange, compact = false, title = '' } = {}) {
+/** kind: 'text' = 글자색(A + 밑줄색) · 'hl' = 형광펜(가 + 칠한 바탕) — 둘 다 동그라미라 헷갈리던 걸 모양으로 구분해요 */
+export function colorPicker({ value = '#1fd17f', onChange, compact = false, title = '', kind = '', glyph = '' } = {}) {
   let cur = normalizeHex(value) || '#1fd17f';
   let hsv = hexToHsv(cur);
-  const dot = h('i', { class: 'cp-dot' });
+  const dot = h('i', { class: 'cp-dot' + (kind ? ` g-${kind}` : '') }, glyph || null);
   const code = h('code', {});
   const trigger = h('button', { type: 'button', class: 'cp-trigger', 'aria-haspopup': 'dialog', ...(title ? { title, 'aria-label': title } : {}) }, dot, code);
   const pop = h('div', { class: 'cp-pop', role: 'dialog', 'aria-label': '색 고르기', hidden: true });
   const el = h('span', { class: 'cp' + (compact ? ' compact' : '') }, trigger, pop);
-  const paintTrigger = () => { dot.style.background = cur; code.textContent = cur; };
+  const paintTrigger = () => { if (kind) dot.style.setProperty('--c', cur); else dot.style.background = cur; code.textContent = cur; };
 
   function build() {
     // 색 영역: 가로 = 채도, 세로 = 명도(위가 밝음)
@@ -139,8 +140,7 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
       err,
       h('p', { class: 'cp-h' }, '추천 색상'),
       h('div', { class: 'cp-row' }, ...RECOMMENDED.map(([c, n]) => sw(c, n))),
-      hist.length ? h('p', { class: 'cp-h' }, '최근 사용') : null,
-      hist.length ? h('div', { class: 'cp-row' }, ...hist.map((c) => sw(c))) : null,
+      ...(hist.length ? [h('p', { class: 'cp-h' }, '최근 사용'), h('div', { class: 'cp-row' }, ...hist.map((c) => sw(c)))] : []),
       h('div', { class: 'cp-actions' },
         h('button', { type: 'button', class: 'btn ghost', onClick: close }, '취소'),
         h('button', { type: 'button', class: 'btn', onClick: apply }, '적용')));
@@ -154,25 +154,41 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
     if (!n) return;
     cur = n; pushColor(n); paintTrigger(); close(); onChange?.(cur);
   }
-  const onDoc = (e) => { if (!el.contains(e.target)) close(); };
+  const onDoc = (e) => { if (!el.contains(e.target) && !pop.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function open() {
     hsv = hexToHsv(cur);
     api = build();
+    // 팝업을 body 로 빼서 화면 기준(fixed)으로 띄워요 — 부모 칸이 밀리거나 가로로 늘어나지 않아요
+    document.body.append(pop);
+    pop.classList.add('portal');
     pop.hidden = false;
-    pop.classList.remove('up');
-    // 아래에 자리가 모자라고 위가 넉넉하면 위로 열어요 (모바일은 CSS 바텀시트)
-    const r = pop.getBoundingClientRect(), t = trigger.getBoundingClientRect();
-    if (window.innerWidth > 560 && r.bottom > window.innerHeight - 8 && t.top > r.height + 16) pop.classList.add('up');
-    else if (window.innerWidth > 560 && r.bottom > window.innerHeight - 8) { try { pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* 무시 */ } }
+    if (window.innerWidth > 560) {
+      const t = trigger.getBoundingClientRect(), r = pop.getBoundingClientRect();
+      const left = Math.min(Math.max(8, t.left), window.innerWidth - r.width - 8);
+      let top = t.bottom + 8;
+      if (top + r.height > window.innerHeight - 8) top = Math.max(8, t.top - r.height - 8);
+      pop.style.left = `${left}px`; pop.style.top = `${top}px`;
+    } else { pop.style.left = pop.style.top = ''; }
     document.addEventListener('pointerdown', onDoc);
     document.addEventListener('keydown', onKey);
-    setTimeout(() => api.focus(), 0);
+    window.addEventListener('resize', close);
+    document.addEventListener('scroll', onScroll, true);
+    if (!compact) setTimeout(() => api.focus(), 0); // 꾸밈용 작은 피커는 글자 선택을 풀지 않게 포커스를 안 가져와요
   }
   function close() {
     pop.hidden = true;
+    if (pop.parentNode !== el) el.append(pop);
     document.removeEventListener('pointerdown', onDoc);
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', close);
+    document.removeEventListener('scroll', onScroll, true);
+  }
+  const onScroll = (e) => { if (!pop.contains(e.target)) close(); };
+  if (compact) { // 눌러도 글자 선택이 풀리지 않게
+    const keep = (e) => { if (!e.target.closest('input')) e.preventDefault(); };
+    trigger.addEventListener('mousedown', keep);
+    pop.addEventListener('mousedown', keep);
   }
   trigger.addEventListener('click', () => (pop.hidden ? open() : close()));
   paintTrigger();
