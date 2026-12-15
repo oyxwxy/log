@@ -2,7 +2,7 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6 } from './util.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
@@ -81,7 +81,7 @@ export default async function editor(ctx) {
       anonymous: !!original?.anonymous,
       hideText: !!original?.hideText,
       hideImages: !!original?.hideImages,
-      speakers: Array.isArray(original?.speakers) ? original.speakers.slice(0, 6).map(String) : [],
+      speakers: normSpeakers(original?.speakers), // [{ name, color, side, solid }]
     };
     if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
     if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
@@ -200,7 +200,7 @@ export default async function editor(ctx) {
     function saveDraft(manual = false) {
       if (published) return;
       if (!canDraft()) { if (manual) toast('비밀번호 글은 임시저장하지 않아요(본문이 이 브라우저에 그대로 남아서요).', 3600); return; }
-      const d = { t: titleIn.value, b: noPlaceholder(serialize()), c: codeIn.value, m: mode, sp: state.speakers.slice(), at: Date.now() };
+      const d = { t: titleIn.value, b: noPlaceholder(serialize()), c: codeIn.value, m: mode, sp: state.speakers.map((x) => ({ ...x })), at: Date.now() };
       if (!d.t.trim() && !d.b.trim() && !d.c.trim()) { storage.set(DKEY, ''); draftNote.textContent = ''; return; }
       storage.set(DKEY, JSON.stringify(d));
       draftNote.textContent = `임시저장됨 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
@@ -365,7 +365,19 @@ export default async function editor(ctx) {
 
     // ── 말머리(여러 개) · 대사 · 말풍선 ──
     //  대사: 줄 전체를 따옴표로 감싸요  "안녕"  /  연인: "안녕"   → 메신저 스킨에서 앞에 말머리가 붙어요
-    //  말풍선: 줄 맨 앞에 @이름  →  @연인 안녕!  (첫 번째 말머리는 오른쪽 · 나머지는 왼쪽)
+    //  말풍선: 줄 맨 앞에 @이름  →  @연인 안녕!
+    //  말머리마다 색 · 말풍선 쪽(왼쪽/오른쪽) · 채움을 정할 수 있고, 프리셋으로 한 번에 바꿔요.
+    const SPK_PRESETS = [
+      ['기본(자동)', []],
+      ['노랑 · 회색', [{ color: '#f2b600', side: 'r', solid: true }, { color: '#6b7280', side: 'l' }]],
+      ['파랑 · 회색', [{ color: '#2f6fe0', side: 'r', solid: true }, { color: '#6b7280', side: 'l' }]],
+      ['분홍 · 하늘', [{ color: '#e0368a', side: 'r' }, { color: '#2f9be0', side: 'l' }]],
+      ['초록 · 보라', [{ color: '#1a9e5a', side: 'r', solid: true }, { color: '#7a4fe0', side: 'l' }]],
+      ['파스텔 셋', [{ color: '#e0368a', side: 'r' }, { color: '#2f9be0', side: 'l' }, { color: '#e07a1a', side: 'l' }]],
+      ['흑백', [{ color: '#111513', side: 'r', solid: true }, { color: '#6b7280', side: 'l' }]],
+    ];
+    const MY_KEY = 'loog.spk.presets';
+    const myPresets = () => { try { return JSON.parse(storage.get(MY_KEY) || '[]').slice(0, 6); } catch (e) { return []; } };
     let spPop = null;
     const onSpKey = (e) => { if (e.key === 'Escape') closeSpeakers(); };
     function closeSpeakers() { spPop?.remove(); spPop = null; document.removeEventListener('keydown', onSpKey); }
@@ -373,7 +385,8 @@ export default async function editor(ctx) {
     function openSpeakers(mode) {
       closeSpeakers();
       const selS = bodyIn.selectionStart ?? bodyIn.value.length, selE = bodyIn.selectionEnd ?? selS; // 팝업을 열면 선택이 풀리니 미리 기억
-      const list = h('div', { class: 'spk-list' });
+      const list = h('div', { class: 'spk-rows' });
+      const presetBox = h('div', { class: 'spk-presets' });
       const place = (name, idx) => {
         bodyIn.focus(); bodyIn.setSelectionRange(selS, selE);
         const v = bodyIn.value, mid = v.slice(selS, selE);
@@ -381,26 +394,64 @@ export default async function editor(ctx) {
         else insert(`${selS === 0 || v[selS - 1] === '\n' ? '' : '\n'}@${name} ${mid.replace(/\n+/g, ' ') || '내용'}\n`);
         autoDraft(); closeSpeakers();
       };
-      const draw = () => list.replaceChildren(...(state.speakers.length ? state.speakers.map((name, i) => h('span', { class: 'spk-chip' },
-        h('button', { type: 'button', class: 'spk-pick', title: `${name} 로 넣기`, onClick() { place(name, i); } },
-          h('i', { class: 'spk-dot', style: { background: SPEAKER_COLORS[i % 6] } }), name),
-        h('button', { type: 'button', class: 'spk-x', 'aria-label': `${name} 지우기`, title: '말머리 지우기', onClick() { state.speakers.splice(i, 1); autoDraft(); draw(); } }, '✕')))
-        : [h('small', { class: 'hint' }, '아직 말머리가 없어요. 아래에서 추가해 주세요.')]));
+      const applyPreset = (items) => { // 순서대로 색 · 쪽 · 채움을 덮어써요(이름은 그대로). 말머리가 모자라면 새로 만들어요
+        state.speakers = state.speakers.map((sp, i) => ({ ...sp, color: items[i]?.color || '', side: items[i]?.side || '', solid: !!items[i]?.solid }));
+        const names = ['나', '상대', '친구', '친구2', '친구3', '친구4'];
+        for (let i = state.speakers.length; i < Math.min(items.length, 6); i++) {
+          let nm = names[i]; while (state.speakers.some((x) => x.name === nm)) nm += '_';
+          state.speakers.push({ name: nm, color: items[i].color || '', side: items[i].side || '', solid: !!items[i].solid });
+        }
+        autoDraft(); draw();
+      };
+      const rowFor = (sp, i) => {
+        const eff = sp.side || (i === 0 ? 'r' : 'l');
+        const pick = colorPicker({ value: sp.color || SPEAKER_COLORS[i % 6], compact: true, title: `${sp.name} 색`, onChange(c) { sp.color = c; autoDraft(); draw(); } });
+        pick.el.classList.toggle('dim', !sp.color);
+        const sideBtn = (v, label) => h('button', { type: 'button', class: eff === v ? 'on' : '', 'aria-pressed': String(eff === v), onClick() { sp.side = v; autoDraft(); draw(); } }, label);
+        return h('div', { class: 'spk-row' },
+          pick.el,
+          h('button', { type: 'button', class: 'spk-pick', title: `${sp.name} 로 넣기`, onClick() { place(sp.name, i); } }, sp.name),
+          h('div', { class: 'seg spk-seg', role: 'group', 'aria-label': `${sp.name} 말풍선 쪽` }, sideBtn('l', '왼쪽'), sideBtn('r', '오른쪽')),
+          h('button', { type: 'button', class: 'spk-solid' + (sp.solid ? ' on' : ''), 'aria-pressed': String(!!sp.solid), title: '말풍선을 진한 색으로 채워요', onClick() { sp.solid = !sp.solid; autoDraft(); draw(); } }, '채움'),
+          h('button', { type: 'button', class: 'spk-auto', title: '색 · 쪽 · 채움을 자동으로 되돌려요', onClick() { sp.color = ''; sp.side = ''; sp.solid = false; autoDraft(); draw(); } }, '자동'),
+          h('button', { type: 'button', class: 'spk-x', 'aria-label': `${sp.name} 지우기`, title: '말머리 지우기', onClick() { state.speakers.splice(i, 1); autoDraft(); draw(); } }, '✕'));
+      };
+      const draw = () => {
+        list.replaceChildren(...(state.speakers.length ? state.speakers.map(rowFor) : [h('small', { class: 'hint' }, '아직 말머리가 없어요. 아래에서 추가해 주세요.')]));
+        const mine = myPresets();
+        presetBox.replaceChildren(
+          ...SPK_PRESETS.map(([name, items]) => h('button', { type: 'button', class: 'chip-btn', title: '색 · 쪽 · 채움을 한 번에 바꿔요', onClick() { applyPreset(items); } }, name)),
+          ...mine.map((p, k) => h('span', { class: 'spk-mine' },
+            h('button', { type: 'button', class: 'chip-btn', title: '내 프리셋', onClick() { applyPreset(p.items); } }, p.name),
+            h('button', { type: 'button', class: 'spk-x', 'aria-label': `${p.name} 지우기`, onClick() { storage.set(MY_KEY, JSON.stringify(mine.filter((_, j) => j !== k))); draw(); } }, '✕'))));
+      };
       const add = (raw) => {
         const n = cleanName(raw ?? input.value);
         if (!n) return;
-        if (state.speakers.includes(n)) { toast('이미 있는 말머리예요.'); return; }
+        if (state.speakers.some((x) => x.name === n)) { toast('이미 있는 말머리예요.'); return; }
         if (state.speakers.length >= 6) { toast('말머리는 6개까지예요.'); return; }
-        state.speakers.push(n); input.value = ''; autoDraft(); draw();
+        state.speakers.push({ name: n, color: '', side: '', solid: false }); input.value = ''; autoDraft(); draw();
       };
       const input = h('input', { type: 'text', maxlength: 12, placeholder: '새 말머리 이름 (예: 나, 연인)', 'aria-label': '새 말머리 이름',
         onKeydown(e) { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
-      const quick = h('div', { class: 'spk-list' }, ...['나', '상대'].map((n) => h('button', { type: 'button', class: 'chip-btn', onClick() { add(n); } }, `+ ${n}`)));
+      const quick = h('div', { class: 'spk-presets' }, ...['나', '상대'].map((n) => h('button', { type: 'button', class: 'chip-btn', onClick() { add(n); } }, `+ ${n}`)));
+      const saveName = h('input', { type: 'text', maxlength: 8, placeholder: '프리셋 이름', 'aria-label': '내 프리셋 이름' });
+      const saveMine = () => {
+        if (!state.speakers.length) { toast('먼저 말머리를 만들어 주세요.'); return; }
+        const mine = myPresets();
+        if (mine.length >= 6) { toast('내 프리셋은 6개까지예요. 하나를 지우고 저장해 주세요.'); return; }
+        const name = saveName.value.trim().slice(0, 8) || `내 ${mine.length + 1}`;
+        mine.push({ name, items: state.speakers.map(({ color, side, solid }) => ({ color, side, solid })) });
+        storage.set(MY_KEY, JSON.stringify(mine)); saveName.value = ''; draw(); toast('내 프리셋 저장');
+      };
       const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, mode === 'say' ? '“ ” 대사 — 누구의 말인가요?' : '💬 말풍선 — 누가 말하나요?'),
         h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSpeakers }, '✕'));
       const card = h('div', { class: 'modal-card spk-card', role: 'dialog', 'aria-label': '말머리 고르기' }, head,
-        list, h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
-        h('small', { class: 'hint' }, '말머리는 글마다 6개까지 만들 수 있고, 첫 번째가 기본(글쓴이)이에요. 이름을 고르면 글에 들어가요. 대사는 줄 전체를 따옴표로 감싸고(연인: "안녕"), 말풍선은 줄 맨 앞에 @이름 을 써요. 메신저 스킨에서는 대사 줄 앞에만 말머리가 붙어요.'));
+        h('div', { class: 'spk-sec' }, h('small', {}, '프리셋'), presetBox),
+        h('div', { class: 'spk-sec' }, h('small', {}, '말머리 — 이름을 누르면 글에 들어가요 · 점은 색, 왼쪽/오른쪽은 말풍선 쪽, 채움은 말풍선을 진한 색으로'), list),
+        h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
+        h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '지금 설정을 내 프리셋으로')),
+        h('small', { class: 'hint' }, '말머리는 글마다 6개까지, 첫 번째가 기본(글쓴이)이에요. 색을 정하면 대사 글자색과 말풍선 색이 되고, 안 정하면 자동이에요. 대사는 줄 전체를 따옴표로 감싸고(연인: "안녕"), 말풍선은 줄 맨 앞에 @이름 을 써요.'));
       spPop = h('div', { class: 'modal sheet', onClick(e) { if (e.target === spPop) closeSpeakers(); } }, card);
       document.body.append(spPop);
       document.addEventListener('keydown', onSpKey);
@@ -461,7 +512,7 @@ export default async function editor(ctx) {
         draftBar.hidden = false;
         draftBar.replaceChildren(h('span', {}, `임시저장된 글이 있어요 · ${when}`),
           h('button', { class: 'chip-btn', type: 'button', onClick() {
-            titleIn.value = d.t || ''; loadMd(d.b || ''); codeIn.value = d.c || ''; if (Array.isArray(d.sp)) state.speakers = d.sp.slice(0, 6).map(String); mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
+            titleIn.value = d.t || ''; loadMd(d.b || ''); codeIn.value = d.c || ''; if (Array.isArray(d.sp)) state.speakers = normSpeakers(d.sp); mode = d.m === 'code' ? 'code' : 'md'; paintMode(); draftBar.hidden = true;
           } }, '불러오기'),
           h('button', { class: 'chip-btn', type: 'button', onClick() { storage.set(DKEY, ''); draftBar.hidden = true; } }, '지우기'));
       }

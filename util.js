@@ -185,27 +185,53 @@ export const SAY_RE = /^(\s*(?:([^\s:："“”@]{1,12})\s*[:：]\s*)?["“])(.+
 // 말풍선 한 줄:  @이름 하고 싶은 말
 export const BUBBLE_RE = /^@([^\s@:："“”]{1,12})\s+(.+)$/;
 export const SPEAKER_COLORS = ['#111513', '#2f6fe0', '#e0368a', '#1a9e5a', '#7a4fe0', '#e07a1a'];
-/** 말머리 목록(글마다 최대 6개) — 목록 순서가 색·말풍선 쪽을 정해요(첫 번째 = 글쓴이 = 오른쪽/검정) */
-let SPK = { list: [], seen: new Map(), def: '' };
-const makeSpk = (list) => {
-  const l = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 6);
-  return { list: l, seen: new Map(), def: l[0] || '' };
-};
-/** 이름 → { who, s } (s = 0~5 색 번호). 이름이 없으면 첫 번째 말머리(없으면 글쓴이) */
+/** 글자 위에서 읽기 좋은 글자색(밝은 바탕 → 검정, 어두운 바탕 → 흰색) */
+export function readableOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111513' : '#ffffff';
+}
+/** 말머리 목록을 { name, color, side, solid } 로 정리해요(글마다 최대 6개).
+ *  color '' = 자동(순서대로 검정·파랑·분홍…) · side 'r' | 'l' | '' = 자동(첫 번째는 오른쪽, 나머지는 왼쪽) · solid = 말풍선을 진한 색으로 채움.
+ *  예전 글의 이름 문자열 목록도 받아요. */
+export function normSpeakers(list) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const o = x && typeof x === 'object' ? x : {};
+    const name = String(x && typeof x === 'object' ? o.name ?? o.n ?? '' : x ?? '').replace(/[\s:："“”@]/g, '').slice(0, 12);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const color = isHex6(o.color ?? o.c) ? (o.color ?? o.c).toLowerCase() : '';
+    const sd = o.side ?? o.s;
+    out.push({ name, color, side: sd === 'r' || sd === 'l' ? sd : '', solid: !!o.solid });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+/** 말머리 목록(글마다 최대 6개) — 순서가 기본 색·말풍선 쪽을 정해요(첫 번째 = 글쓴이 = 오른쪽/검정) */
+let SPK = { list: [], names: [], seen: new Map(), def: '' };
+const makeSpk = (list) => { const l = normSpeakers(list); return { list: l, names: l.map((x) => x.name), seen: new Map(), def: l[0]?.name || '' }; };
+export const makeSpeakers = makeSpk;
+/** 이름 → { who, s(0~5 기본 색 번호), color, side, solid }. 이름이 없으면 첫 번째 말머리(없으면 글쓴이) */
 export function speakerOf(name, spk = SPK) {
   const k = name || spk.def;
-  if (!k) return { who: '', s: 0 };
-  let i = spk.list.indexOf(k);
-  if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.list.length + spk.seen.size); i = spk.seen.get(k); }
-  return { who: k, s: i % 6 };
+  if (!k) return { who: '', s: 0, color: '', side: 'r', solid: false };
+  let i = spk.names.indexOf(k);
+  const cfg = i >= 0 ? spk.list[i] : null;
+  if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.names.length + spk.seen.size); i = spk.seen.get(k); }
+  return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid };
+}
+/** 말풍선 한 개의 색 변수(색을 지정했을 때만) */
+function bubStyle(color, solid) {
+  if (!color) return '';
+  return solid ? `--bb:${color};--bt:${readableOn(color)};--bl:${readableOn(color)}` : `--bb:${mixHex(color, 22, '#ffffff')};--bt:#111513;--bl:${mixHex(color, 70, '#000000')}`;
 }
 /** 문단 한 줄이 대사면 말머리 정보가 붙은 span 으로, 아니면 보통 글로 */
 function sayLine(line) {
   const m = line.match(SAY_RE);
   const open = m ? m[1].trim().slice(-1) : '';
   if (!m || (open === '"' && m[3].includes('"'))) return { html: inline(line) }; // "안녕" 그가 말했다 "잘가" 같은 줄은 대사로 보지 않아요
-  const { who, s } = speakerOf(m[2]);
-  return { say: true, html: `<span class="say"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>` };
+  const { who, s, color } = speakerOf(m[2]);
+  return { say: true, html: `<span class="say"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"${color ? ` style="color:${color}"` : ''}><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>` };
 }
 
 function blocks(text) {
@@ -258,8 +284,8 @@ function blocks(text) {
     const bub = line.match(BUBBLE_RE);
     if (bub) { // 말풍선: 이어진 줄은 한 묶음으로, 첫 번째 말머리는 오른쪽
       flushP(); flushL(); flushQ();
-      const { s } = speakerOf(bub[1]);
-      chat.push(`<div class="bub s${s}"><b>${esc(bub[1])}</b><span>${inline(bub[2])}</span></div>`);
+      const { s, color, side, solid } = speakerOf(bub[1]), st = bubStyle(color, solid);
+      chat.push(`<div class="bub s${s} ${side}"${st ? ` style="${st}"` : ''}><b>${esc(bub[1])}</b><span>${inline(bub[2])}</span></div>`);
       continue;
     }
     flushC();

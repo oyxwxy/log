@@ -1057,7 +1057,9 @@ pre.ascii-art { overflow-x: auto; }
 .md .chat { display: grid; gap: 0.4rem; margin: 0.9rem 0; }
 .md .bub { display: grid; gap: 0.1rem; width: fit-content; max-width: min(84%, 32rem); padding: 0.5rem 0.85rem; border-radius: 16px 16px 16px 4px; background: #eceeed; color: #111513; line-height: 1.55; overflow-wrap: anywhere; }
 .md .bub b { font: 700 0.74rem var(--f-ui); color: #5b6360; letter-spacing: 0.02em; }
-.md .bub.s0 { justify-self: end; border-radius: 16px 16px 4px 16px; background: color-mix(in srgb, var(--acc, #1fd17f) 24%, #ffffff); }
+.md .bub.r { justify-self: end; border-radius: 16px 16px 4px 16px; } .md .bub.l { justify-self: start; }
+.md .bub.s0 { background: color-mix(in srgb, var(--acc, #1fd17f) 24%, #ffffff); }
+.md .chat .bub[style*='--bb'] { background: var(--bb); color: var(--bt); } .md .chat .bub[style*='--bb'] b { color: var(--bl); }
 .md .bub.s1 { background: #e6efff; } .md .bub.s2 { background: #ffe6f1; } .md .bub.s3 { background: #e3f6ea; } .md .bub.s4 { background: #eee7ff; } .md .bub.s5 { background: #fff0dc; }
 .md .bub a { color: inherit; text-decoration: underline; }
 
@@ -1245,3 +1247,19 @@ pre.code { margin: 0.6em 0; padding: 0.8rem 1rem; background: var(--tint-1); bor
 .xc-dims { color: var(--ink-2); font: 400 0.82rem var(--f-ui); font-variant-numeric: tabular-nums; }
 .xc-actions { flex-wrap: wrap; }
 .xc-row .cp { flex: none; }
+
+/* ═════════ 12차: 말머리 — 색 · 쪽 · 채움 · 프리셋 ═════════ */
+.spk-card { width: min(560px, 100%); }
+.spk-sec { display: grid; gap: 0.35rem; margin-top: 0.6rem; } .spk-sec > small { color: var(--ink-2); font: 700 0.8rem/1.4 var(--f-ui); }
+.spk-presets { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.spk-mine { display: inline-flex; align-items: center; gap: 0.1rem; }
+.spk-rows { display: grid; gap: 0.4rem; }
+.spk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 14px; background: var(--tint-1); }
+.spk-row .spk-pick { flex: 1 1 5rem; min-width: 0; padding: 0.3rem 0.6rem; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 700 0.98rem var(--f-ui); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spk-row .spk-pick:hover { background: rgba(31, 209, 127, 0.14); }
+.spk-seg { margin: 0; } .spk-seg button { padding: 0.15rem 0.6rem; font-size: 0.85rem; }
+.spk-solid, .spk-auto { padding: 0.2rem 0.65rem; border: 0; border-radius: 99px; background: var(--tint-2); color: var(--ink-2); font: 400 0.85rem var(--f-ui); cursor: pointer; }
+.spk-solid.on { background: var(--ink); color: var(--on-ink); }
+.spk-x { border: 0; background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; padding: 0.2rem 0.45rem; } .spk-x:hover { color: var(--pink-d); }
+.spk-row .cp.dim { opacity: 0.5; }
+.spk-add { display: flex; gap: 0.4rem; margin-top: 0.5rem; } .spk-add input { flex: 1; }

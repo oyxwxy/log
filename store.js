@@ -27,7 +27,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { genId, genCode, scanMeta } from './util.js';
+import { genId, genCode, scanMeta, normSpeakers } from './util.js';
 import { editImage } from './image-editor.js';
 import { lockText } from './lock.js';
 
@@ -238,7 +238,7 @@ const cleanPost = (d) => ({
   anonymous: !!d.anonymous,
   hideText: !!d.hideText,     // 목록·링크 미리보기에서 글 가리기
   hideImages: !!d.hideImages, // 목록에선 사진을 불러오지 않고, 글에선 흐리게
-  speakers: Array.isArray(d.speakers) ? d.speakers.slice(0, 6).map(String) : [], // 대사·말풍선의 말머리 목록
+  speakers: normSpeakers(d.speakers), // 대사·말풍선의 말머리 목록 { name, color, side, solid }
   ogTitle: String(d.ogTitle || '').trim().slice(0, 120),
   ogDesc: String(d.ogDesc || '').trim().slice(0, 300),
   ogImage: String(d.ogImage || '').trim().slice(0, 600),

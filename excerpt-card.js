@@ -1,7 +1,7 @@
 // 발췌 이미지 — 글에서 고른 문장을 글 모양(스킨)별 카드 이미지(PNG)로 저장해요.
 // 외부 라이브러리 없이 캔버스로 직접 그려서, 자간·행간·장평·배경 투명도·블러를 바로 조절할 수 있어요.
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
-import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, SPEAKER_COLORS, accentPalette } from './util.js';
+import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, makeSpeakers, speakerOf, readableOn, mixHex } from './util.js';
 import { colorPicker } from './colorpicker.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
@@ -362,40 +362,38 @@ async function renderLayer(o, meta, photo, S) {
     if (!styledFonts.has(f)) styledFonts.set(f, measurer(mc, f));
     return styledFonts.get(f)(ch);
   };
-  let lines;
-  if (lay === 'messenger') { // 따옴표로 감싼 대사 줄에만 “말머리 : 말”, 말머리가 여러 개면 색이 달라요
-    lines = [];
-    const spk = (meta.speakers || []).filter(Boolean).slice(0, 6), seen = new Map();
-    const idxOf = (name) => {
-      const k = name || spk[0] || meta.author;
-      let i = spk.indexOf(k);
-      if (i < 0) { if (!seen.has(k)) seen.set(k, spk.length + seen.size); i = seen.get(k); }
-      return { who: k, s: i % 6 };
-    };
-    let off = 0;
-    T.split('\n').forEach((para) => {
-      const start = off; off += [...para].length + 1;
-      if (!para.trim()) return;
-      const m = para.match(SAY_RE), open = m ? m[1].trim().slice(-1) : '';
-      const say = !!m && !(open === '"' && m[3].includes('"'));
-      let pre = '', text = para, cut = 0, color = ink;
-      if (say) { const { who, s } = idxOf(m[2]); pre = `${who} : `; text = m[3]; cut = [...m[1]].length; color = s ? SPEAKER_COLORS[s] : ink; }
-      const plen = [...pre].length, src = (gi) => (gi >= plen ? start + cut + gi - plen : -1);
-      wrapLines(pre + text, innerW, (ch, gi) => mStyled(ch, src(gi) >= 0 ? ST[src(gi)] : null) * sx + ls).forEach((l) => {
-        const f = [], sy = []; let k = 0;
-        for (const _ of l.t) { const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null); k++; }
-        lines.push({ ...l, color, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
-      });
-    });
-  } else {
-    lines = wrapLines(T, innerW, (ch, gi) => mStyled(ch, ST[gi]) * sx + ls);
-    lines.forEach((l) => {
-      if (l.blank) return;
+  // 문단마다: 보통 글 / (메신저) 따옴표 대사 + 말머리 / @이름 말풍선 — 말머리 색 · 쪽 · 채움은 글의 말머리 설정을 따라요
+  const spk = makeSpeakers(meta.speakers);
+  const BPX = 12, BPY = 8, bubW = innerW * 0.82 - BPX * 2;
+  const BUB_TINT = ['#eceeed', '#e6efff', '#ffe6f1', '#e3f6ea', '#eee7ff', '#fff0dc'];
+  const lines = [];
+  let off = 0, bubSeq = 0;
+  T.split('\n').forEach((para) => {
+    const start = off; off += [...para].length + 1;
+    if (!para.trim()) { lines.push({ t: '', blank: true }); return; }
+    const bm = para.match(BUBBLE_RE);
+    const m = !bm && lay === 'messenger' ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
+    const say = !!m && !(open === '"' && m[3].includes('"'));
+    let pre = '', text = para, cut = 0, color = null, bub = null;
+    if (bm) {
+      const sp = speakerOf(bm[1], spk);
+      const bg = sp.color ? (sp.solid ? sp.color : mixHex(sp.color, 22, '#ffffff')) : sp.s === 0 ? mix(acc, 24, '#ffffff') : BUB_TINT[sp.s];
+      text = bm[2]; cut = [...para].length - [...bm[2]].length;
+      const tx = sp.color && sp.solid ? readableOn(sp.color) : '#111513';
+      bub = { id: ++bubSeq, name: bm[1], side: sp.side, bg, tx, label: sp.color ? mixHex(sp.color, 70, '#000000') : '#5b6360' }; // 이름표는 말풍선 밖(위)에 있어서 어두운 색조
+      color = tx;
+    } else if (say) {
+      const sp = speakerOf(m[2], spk);
+      pre = `${sp.who || meta.author} : `; text = m[3]; cut = [...m[1]].length;
+      color = sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : ink);
+    }
+    const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
+    wrapLines(pre + text, bub ? bubW : innerW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : null) * sx + ls).forEach((l) => {
       const f = [], sy = []; let k = 0;
-      for (const _ of l.t) { f.push(!!MK[l.s + k]); sy.push(ST[l.s + k] || null); k++; }
-      l.flags = f.some(Boolean) ? f : null; l.styles = sy.some(Boolean) ? sy : null;
+      for (const _ of l.t) { const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null); k++; }
+      lines.push({ ...l, color, bub, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
     });
-  }
+  });
 
   // ── 아이콘 · 제목 ──
   const icon = ICON[skin] || ICON.sticky;
@@ -528,8 +526,8 @@ async function renderLayer(o, meta, photo, S) {
   // ── 본문 ──
   y += (o._pad || 0) / 2; // 정한 비율보다 글이 짧으면 카드를 늘리고 글은 가운데로
   const bodyTop = y;
-  for (const l of lines) {
-    if (l.blank) { y += lhPx * 0.55; continue; }
+  D.bubbles = [];
+  const bodyItem = (l) => {
     const it = mk(l.t, x0, y, lhPx, bodyFont, l.color || ink, mBody, sx, ls, 'body');
     it.size = SIZE;
     if (l.flags) it.flags = l.flags;
@@ -539,9 +537,26 @@ async function renderLayer(o, meta, photo, S) {
       for (const ch of it.t) { w += mStyled(ch, l.styles[k]) * sx; n++; k++; }
       it.w = w + ls * Math.max(0, n - 1);
     }
+    return it;
+  };
+  for (let gi = 0; gi < lines.length;) {
+    const l = lines[gi];
+    if (l.blank) { y += lhPx * 0.55; gi++; continue; }
+    if (l.bub) { // 같은 말풍선의 줄들을 한 상자로
+      let gj = gi; while (gj < lines.length && lines[gj].bub?.id === l.bub.id) gj++;
+      const its = lines.slice(gi, gj).map(bodyItem), b = l.bub;
+      const bw = Math.max(...its.map((i) => i.w)) + BPX * 2, bx = b.side === 'r' ? x0 + innerW - bw : x0;
+      const lf = `700 11px ${F_UI}`, lm = measurer(mc, lf), lab = mk(b.name, 0, y, 15, lf, b.label, lm, 1, 0, 'misc');
+      lab.x = b.side === 'r' ? x0 + innerW - lab.w - 4 : x0 + 4; items.push(lab); y += 15;
+      const by = y; y += BPY;
+      its.forEach((it) => { it.x = bx + BPX; it.y = y; y += lhPx; items.push(it); });
+      y += BPY; D.bubbles.push({ x: bx, y: by, w: bw, h: y - by, bg: b.bg, side: b.side });
+      y += 6; gi = gj; continue;
+    }
+    const it = bodyItem(l);
     if (o.align === 'center') it.x = x0 + (innerW - it.w) / 2;
     items.push(it);
-    y += lhPx;
+    y += lhPx; gi++;
   }
   if (!lines.length) y += lhPx; // 글이 비어도 한 줄 자리는 둬요
   const bodyBottom = y;
@@ -850,6 +865,15 @@ async function renderLayer(o, meta, photo, S) {
     }
   }
 
+  // 4-2) 말풍선 상자(@이름 말풍선) — 쪽(왼쪽/오른쪽)에 따라 꼬리 쪽 모서리만 작게
+  D.bubbles.forEach((bb) => {
+    const r = 14, t = 4, tl = r, tr = r, br = bb.side === 'r' ? t : r, bl = bb.side === 'r' ? r : t, { x, y: by, w, h: hh } = bb;
+    c.beginPath(); c.moveTo(x + tl, by); c.lineTo(x + w - tr, by); c.arcTo(x + w, by, x + w, by + tr, tr);
+    c.lineTo(x + w, by + hh - br); c.arcTo(x + w, by + hh, x + w - br, by + hh, br);
+    c.lineTo(x + bl, by + hh); c.arcTo(x, by + hh, x, by + hh - bl, bl); c.lineTo(x, by + tl); c.arcTo(x, by, x + tl, by, tl); c.closePath();
+    c.fillStyle = bb.bg; c.fill();
+  });
+
   // 5) 글자 — 제목·출처는 또렷하게, 본문은 ‘글자 블러’만큼(전체 또는 [[b]]로 지정한 부분만) 흐리게
   const nonBody = items.filter((i) => i.group !== 'body'), bodyItems = items.filter((i) => i.group === 'body');
   const lightInk = K.ink === '#ffffff';
@@ -963,7 +987,7 @@ export function openExcerptDialog({ post, text }) {
     title: post.title || '',
     author: post.anonymous ? '익명' : post.authorName || (free ? storage.get('loog.xc.author') || '나' : 'anonymous'),
     date: formatDate(post.createdAt || new Date(), false),
-    speakers: Array.isArray(post.speakers) ? post.speakers.slice(0, 6).map(String) : [], // 메신저 말머리 목록
+    speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid }
   };
   let photo = null, token = 0, raf = 0, closed = false, editing = false;
   const sliders = {}, redraws = {};
@@ -1358,6 +1382,19 @@ export function openExcerptDialog({ post, text }) {
 }
 
 // ───────────── 글 화면에 붙이기 (글에서 드래그 → 떠오르는 버튼) ─────────────
+/** 선택한 글을 문자열로. 말풍선(@이름 내용)과 대사(이름: "말")는 원래 쓴 모양으로 되살려요 */
+function selectionText(sel, range) {
+  const frag = range.cloneContents();
+  if (!frag.querySelector('.bub, .say')) return sel.toString().trim();
+  const box = document.createElement('div');
+  box.append(frag);
+  box.querySelectorAll('.bub').forEach((b) => b.replaceWith(document.createTextNode(`\n@${b.querySelector('b')?.textContent || ''} ${b.querySelector('span')?.textContent || ''}\n`)));
+  box.querySelectorAll('.say').forEach((q) => q.replaceWith(document.createTextNode(`\n${q.dataset.who ? q.dataset.who + ': ' : ''}${q.textContent}\n`)));
+  box.querySelectorAll('br').forEach((b) => b.replaceWith(document.createTextNode('\n')));
+  box.querySelectorAll('p, li, h1, h2, h3, blockquote, div').forEach((n) => n.append(document.createTextNode('\n')));
+  return box.textContent.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function attachExcerpt({ bodyEl, post }) {
   const btn = h('button', { type: 'button', class: 'xc-float', hidden: true }, '▣ 발췌 이미지');
   document.body.append(btn);
@@ -1369,7 +1406,7 @@ export function attachExcerpt({ bodyEl, post }) {
     if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
     const r = sel.getRangeAt(0);
     if (!bodyEl.contains(r.commonAncestorContainer)) return null;
-    const t = sel.toString().trim();
+    const t = selectionText(sel, r);
     return t.length >= 2 ? { t, r } : null;
   };
   const update = () => {
