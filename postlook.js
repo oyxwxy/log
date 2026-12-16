@@ -29,7 +29,7 @@ export const whoVar = (name) => `--who:${JSON.stringify(String(name || '나').sl
 
 /** 지도 스킨의 맨 아래 한 줄 */
 export const prizeLine = () =>
-  h('p', { class: 'prize-line' }, h('span', {}, 'Prize:'), h('i', {}), h('span', { class: 'hand' }, '끝까지 읽었다 ★'));
+  h('p', { class: 'prize-line' }, h('span', {}, 'Prize:'), h('i', {}), h('span', { class: 'hand' }, '여기까지 읽어줘서 고마워 ★'));
 
 /** 글이 나타나는 연출 — 종이학은 접힌 모양에서 펼쳐져요 */
 export function openArticle(article, skinId) {
