@@ -1369,3 +1369,11 @@ pre.code { margin: 0.6em 0; padding: 0.8rem 1rem; background: var(--tint-1); bor
 .spk-line select { min-width: 0; font: inherit; font-size: 0.85rem; }
 .spk-line-k { font-size: 0.8rem; color: var(--ink-2); }
 .spk-line-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+
+.cp-trigger code { display: inline-block; width: 7.5ch; text-align: left; }
+.html-block { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.html-block iframe { height: 40px; border: 0; background: transparent; color-scheme: normal; }
+.md pre.code, html[data-theme] .md pre.code { background: transparent; padding-left: 0; padding-right: 0; }
+.card.skin-sticky::after, .deco.tape { z-index: 3; }
+.md .say.say-profile, .md .say.say-profile .say-t { color: inherit !important; }
+.xc-presets, .xc-preset { display: flex; flex-wrap: wrap; gap: 0.3rem; }

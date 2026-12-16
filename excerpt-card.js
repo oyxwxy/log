@@ -326,14 +326,14 @@ async function renderLayer(o, meta, photo, S) {
     case 'terminal': Object.assign(K, { base: '#0f1713', ink: '#d9f5e8', ink2: '#7aa896', bodyFam: F_MONO }); break;
     case 'win95': Object.assign(K, { base: '#c3c3c3', r: 0, padL: 24, padR: 24, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 18 }); break;
     case 'pantone': Object.assign(K, { r: 3, padL: 30, padR: 30, titleFam: F_UI, titleSize: 26, titleLH: 31, titleW: 800, icon: 'block', iconColor: '#ffffff' }); break;
-    case 'idcard': Object.assign(K, { base: '#e6e4de', r: 16, outTop: 46, titleFam: F_HAND, titleSize: 24, titleLH: 30, titleW: 400 }); break;
+    case 'idcard': Object.assign(K, { base: hasAcc ? mix(acc, 18, '#ffffff') : '#e6e4de', r: 16, outTop: 46, titleFam: F_HAND, titleSize: 24, titleLH: 30, titleW: 400 }); break;
     case 'folder': Object.assign(K, { base: '#f3f1ec', r: 5, outTop: 22, outBottom: 14, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 16, titleLH: 24 }); break;
-    case 'ticket': Object.assign(K, { base: '#ecebe3', r: 3, padL: 54, padR: 26, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 20, titleLH: 28, titleW: 400 }); break;
+    case 'ticket': Object.assign(K, { base: hasAcc ? mix(acc, 14, '#ffffff') : '#ecebe3', r: 3, padL: 54, padR: 26, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 20, titleLH: 28, titleW: 400 }); break;
     case 'messenger': Object.assign(K, { base: Kc('k1', '#fffef0'), r: 6, padL: 24, padR: 24, titleFam: F_UI, titleSize: 14, icon: 'none' }); break;
     case 'strawberry': Object.assign(K, { bodyFam: F_HAND, titleFam: F_HAND, titleW: 400, base: Kc('k1', '#ffe4ea'), r: 16, padL: 58, padR: 26, ink: Kc('k6', '#5a2433'), ink2: Kc('k5', '#a1566b'), titleSize: 20, titleLH: 27, iconColor: Kc('k5', '#c2294e') }); break;
     case 'sdcard': Object.assign(K, { bodyFam: F_MONO, base: Kc('k7', '#3a3937'), r: 10, padL: 30, padR: 30, ink: '#f3efe6', ink2: '#b8b2a4', titleSize: 20, titleLH: 27, iconColor: Kc('k3', '#ffd76a') }); break;
     case 'iphone': Object.assign(K, { base: '#ffffff', r: 36, padL: 28, padR: 28, titleFam: F_UI, titleSize: 28, titleLH: 34, titleW: 800, iconColor: Kc('k4', '#e5a400') }); break;
-    case 'phone': Object.assign(K, { base: '#e3dfd2', r: 26, padL: 30, padR: 30, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 16, titleLH: 22, iconColor: Kc('k4', '#e9792c') }); break;
+    case 'phone': Object.assign(K, { base: hasAcc ? mix(acc, 30, '#e8e8e8') : '#e3dfd2', r: 26, padL: 30, padR: 30, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 16, titleLH: 22, iconColor: Kc('k4', '#e9792c') }); break;
     case 'lined': Object.assign(K, { base: '#fdfdfa', r: 3, padL: 58, padR: 26, outTop: 24, outBottom: 8, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 20, titleLH: 28 }); break;
   }
   if (plain) { // 카드 없음: 글꼴만 모양 것을 쓰고 여백·장식은 없애요
@@ -413,7 +413,7 @@ async function renderLayer(o, meta, photo, S) {
       const nm = sp.who || realAuthor;
       pre = chatO.say === 'script' ? `${nm} | ` : chatO.say === 'plain' && lay === 'messenger' ? `${nm} : ` : '';
       text = m[3]; cut = [...m[1]].length;
-      color = sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
+      color = chatO.say === 'profile' ? bodyInk : sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
       if (chatO.say === 'profile') { prof = { id: ++profSeq, img: avImgs.get(sp.who) || null, ini: nm.slice(0, 1), color: sp.color || SPEAKER_COLORS[sp.s] || '#111513' }; wrapW = innerW - AV - 10; }
     }
     const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
@@ -487,7 +487,7 @@ async function renderLayer(o, meta, photo, S) {
     case 'folder': {
       y = 30;
       const nw = innerW - iconW - 18, ts = wrapTitle(nw - 24, 3);
-      D.note = ts.length ? { x: x0 - 8, y: y - 8, w: nw, h: ts.length * TLH + 22 } : null;
+      D.note = null;
       pushTitle(ts, x0 + 4, y + 2, '#111513');
       iconPos = { x: M + CW - K.padR - iconW, y: y };
       y += Math.max(D.note ? D.note.h - 8 : 0, iconH) + 18; break;
@@ -498,7 +498,7 @@ async function renderLayer(o, meta, photo, S) {
       const topTxt = ['LOOG RECORDS · ARCHIVE', 'LOOG RECORDS', 'LOOG'].find((t) => mk(t, 0, 0, 0, tf, '', mt, 1, 2.4).w <= room) || 'LOOG';
       items.push(mk(topTxt, x0, 14, 16, tf, ink, mt, 1, 2.4, 'misc'));
       iconPos = { x: M + CW - K.padR - iconW, y: 12 };
-      y = 12 + iconH + 8; D.r1 = y; y += 12;
+      y = Math.max(12 + iconH, 30) + 8; D.r1 = y; y += 12;
       const ts = wrapTitle(innerW, 3); pushTitle(ts, x0, y, ink, innerW); y += ts.length * TLH;
       if (showMeta) {
         const t = [o.showName && `ARTIST  ${meta.author.toUpperCase()}`, o.showDate && `DATE  ${meta.date}`].filter(Boolean).join('     ');
@@ -727,12 +727,6 @@ async function renderLayer(o, meta, photo, S) {
   c.setTransform(...tf);
 
   if (cardMode && skin === 'lined') { c.fillStyle = '#efeee8'; c.strokeStyle = '#d2d1c8'; c.lineWidth = 1; cardPath(c, M + 3, 7, CW - 6, cardH, 3); c.fill(); c.stroke(); }
-  // 서류철: 카드 뒤에 겹쳐 쌓인 종이 가장자리
-  if (cardMode && skin === 'folder') {
-    [[3, 6, '#e9e6dd'], [6, 12, '#dedbd1']].forEach(([dx, dy, col]) => {
-      c.fillStyle = col; c.strokeStyle = '#d2cfc4'; c.lineWidth = 1; cardPath(c, M + dx, dy, CW - dx * 2, cardH, 5); c.fill(); c.stroke();
-    });
-  }
 
   // 2) 카드 뒤 블러(뒷배경이 있을 때만 보여요)
   if (bd && o.blur > 0) {
@@ -773,7 +767,7 @@ async function renderLayer(o, meta, photo, S) {
   if (cardMode && skin === 'messenger') { c.fillStyle = Kc('k2', '#f9f0b5'); c.fillRect(M, D.tool.y, CW, D.tool.h); }
   c.restore();
   if (cardMode) {
-    const bc = { terminal: 'rgba(255,255,255,0.1)', ticket: Kc('k6', '#1b1d1c'), messenger: Kc('k4', '#b8b27a'), folder: '#d8d4c8', idcard: '#b9bbb6', strawberry: Kc('k4', '#ea7f98'), phone: '#b4b0a1', lined: '#d9d9d2' }[skin] || 'rgba(17,21,19,0.1)';
+    const bc = { terminal: 'rgba(255,255,255,0.1)', ticket: Kc('k6', '#1b1d1c'), messenger: Kc('k4', '#b8b27a'), folder: '#d8d4c8', idcard: '#b9bbb6', strawberry: Kc('k4', '#ea7f98'), phone: hasAcc ? mix(acc, 55, '#999999') : '#b4b0a1', lined: '#d9d9d2' }[skin] || 'rgba(17,21,19,0.1)';
     if (!['win95', 'pantone', 'sdcard', 'iphone'].includes(skin)) {
       c.save(); c.globalAlpha = Math.max(o.opacity / 100, 0.35);
       c.strokeStyle = bc; c.lineWidth = skin === 'ticket' ? 1.5 : skin === 'messenger' || skin === 'phone' ? 2 : skin === 'strawberry' ? 3 : 1; region(c); c.stroke();
@@ -839,14 +833,6 @@ async function renderLayer(o, meta, photo, S) {
       c.fillStyle = rgba(acc, 0.45); c.fillRect(x0, D.fr, innerW, 1);
     } else if (skin === 'folder') { // 바인더 클립 + 포스트잇 + 커피 자국
       drawBinderClip(c, M + 22, -20);
-      c.save(); c.translate(M + 64, cardH - 62);
-      c.strokeStyle = 'rgba(177,115,60,0.22)'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, 33, 0.3, 5.8); c.stroke();
-      c.strokeStyle = 'rgba(150,95,45,0.16)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 38, 0, 6.28); c.stroke(); c.restore();
-      if (D.note) {
-        c.save(); c.translate(D.note.x, D.note.y); c.rotate(-0.014);
-        c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = 12; c.shadowOffsetY = 5;
-        c.fillStyle = mix(acc, 34, '#f7f2ec'); c.fillRect(0, 0, D.note.w, D.note.h); c.restore();
-      }
     } else if (skin === 'ticket') { // 바인더 구멍 + 가는 선 + 바코드
       for (let hy = 22; hy < cardH - 10; hy += 38) {
         c.fillStyle = '#c3c0b4'; c.beginPath(); c.arc(M + 22, hy, 7, 0, Math.PI * 2); c.fill();
@@ -904,7 +890,7 @@ async function renderLayer(o, meta, photo, S) {
       c.beginPath(); rr(c, M + CW - 46, 21, 18, 10, 3); c.fill();
       c.beginPath(); rr(c, M + CW / 2 - 54, D.home, 108, 5, 2.5); c.fill();
     } else if (skin === 'phone') { // 폴더폰 몸체 + 주황 제목줄 + 분홍 테두리 화면 + 소프트키
-      c.fillStyle = '#9b988c'; c.beginPath(); rr(c, M + CW / 2 - 32, 12, 64, 7, 3.5); c.fill();
+      c.fillStyle = hasAcc ? mix(acc, 55, '#777777') : '#9b988c'; c.beginPath(); rr(c, M + CW / 2 - 32, 12, 64, 7, 3.5); c.fill();
       const sc = D.screen;
       c.fillStyle = '#ffffff'; c.fillRect(sc.x, sc.y, sc.w, sc.h);
       let g = c.createLinearGradient(0, sc.y, 0, sc.y + D.bar.h); g.addColorStop(0, Kc('k3', '#f9b866')); g.addColorStop(1, Kc('k4', '#e9792c'));
@@ -920,7 +906,6 @@ async function renderLayer(o, meta, photo, S) {
       c.fillStyle = rgba(Kc('k4', '#6e87aa'), 0.35);
       items.filter((i) => i.group === 'body').forEach((i) => c.fillRect(x0, i.y + i.h - 1, innerW, 1));
       drawPaperClip(c, M + 20, -20);
-      drawBinderClip(c, M + CW - 62, -20);
     }
   }
 
@@ -1000,13 +985,6 @@ async function renderLayer(o, meta, photo, S) {
     c.save(); c.strokeStyle = acc; c.fillStyle = acc; c.lineWidth = 2.2;
     c.beginPath(); c.arc(D.stamp.x, D.stamp.y, 17, 0, Math.PI * 2); c.stroke();
     c.font = `italic 800 20px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('l', D.stamp.x, D.stamp.y + 1);
-    c.restore();
-  }
-  if (cardMode && skin === 'folder') { // 빨간 도장
-    c.save(); c.translate(M + CW - 88, cardH - 40); c.rotate(-0.14);
-    c.strokeStyle = 'rgba(208,52,44,0.88)'; c.fillStyle = 'rgba(208,52,44,0.88)'; c.lineWidth = 2.2;
-    c.beginPath(); c.ellipse(0, 0, 62, 20, 0, 0, Math.PI * 2); c.stroke();
-    c.font = `400 17px ${F_HAND}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ARCHIVED', 0, 1);
     c.restore();
   }
   return cv;
@@ -1116,7 +1094,7 @@ export function openExcerptDialog({ post, text }) {
     chat: normChat(post.chatOpts),         // 말풍선 사진 · 대사 모양 · 따옴표 제거
   };
   let photo = null, token = 0, raf = 0, closed = false;
-  const sliders = {}, redraws = {};
+  const sliders = {}, redraws = {}, painters = [];
   const model = toModel(o.text);
   const plain = () => model.chars.join('');
 
@@ -1255,7 +1233,7 @@ export function openExcerptDialog({ post, text }) {
     const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': label });
     const paintSw = () => { sw.classList.toggle('on', !!o[key]); sw.setAttribute('aria-checked', String(!!o[key])); if (input) input.disabled = !o[key]; };
     sw.addEventListener('click', () => { o[key] = !o[key]; paintSw(); change(); });
-    paintSw();
+    paintSw(); painters.push(paintSw);
     return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l' }, label), input);
   };
 
@@ -1264,14 +1242,14 @@ export function openExcerptDialog({ post, text }) {
     const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': label });
     const paintSw = () => { sw.classList.toggle('on', !!meta.chat[key]); sw.setAttribute('aria-checked', String(!!meta.chat[key])); };
     sw.addEventListener('click', () => { meta.chat[key] = !meta.chat[key]; paintSw(); change(); });
-    paintSw();
+    paintSw(); painters.push(paintSw);
     return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l wide' }, label));
   };
   const saySeg = () => {
     const box = h('div', { class: 'seg wrap xc-seg', role: 'radiogroup', 'aria-label': '대사 표시 모양' });
     const draw = () => box.replaceChildren(...[['plain', '기본'], ['script', '이름 | 대사'], ['profile', '사진 | 대사']].map(([v, name]) =>
       h('button', { type: 'button', class: meta.chat.say === v ? 'on' : '', role: 'radio', 'aria-checked': String(meta.chat.say === v), onClick() { meta.chat.say = v; draw(); change(); } }, name)));
-    draw();
+    draw(); painters.push(draw);
     return box;
   };
 
@@ -1374,6 +1352,32 @@ export function openExcerptDialog({ post, text }) {
   function drawAcc() { accNone.classList.toggle('on', !o.accent); accPick.el.classList.toggle('dim', !o.accent); }
   drawAcc();
 
+  // ── 내 프리셋: 모양·색·글자·배경 설정을 이름 붙여 저장 ──
+  const PKEY = 'loog.xc.presets';
+  const readPresets = () => { try { const a = JSON.parse(storage.get(PKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const presetRow = h('div', { class: 'xc-presets' });
+  const presetName = h('input', { type: 'text', maxlength: 12, placeholder: '프리셋 이름', 'aria-label': '프리셋 이름' });
+  const writePresets = (a) => { storage.set(PKEY, JSON.stringify(a)); drawPresets(); };
+  function applyPreset(p) {
+    for (const k of [...PERSIST, 'skin', 'accent']) if (k in p.o) o[k] = p.o[k];
+    Object.assign(meta.chat, p.chat);
+    Object.values(redraws).forEach((f) => f()); Object.values(sliders).forEach((f) => f()); painters.forEach((f) => f());
+    if (o.accent) accPick.set(o.accent);
+    backPick.set(o.backColor); drawAcc(); change();
+  }
+  function drawPresets() {
+    presetRow.replaceChildren(...readPresets().map((p, i) => h('span', { class: 'xc-preset' },
+      h('button', { type: 'button', class: 'chip-btn', onClick() { applyPreset(p); toast(`'${p.name}' 적용`); } }, p.name),
+      h('button', { type: 'button', class: 'chip-btn', 'aria-label': `${p.name} 삭제`, onClick() { writePresets(readPresets().filter((_, k) => k !== i)); } }, '×'))));
+  }
+  const presetSave = smallBtn('저장', '지금 설정을 프리셋으로 저장', () => {
+    const list = readPresets(), name = presetName.value.trim() || `프리셋 ${list.length + 1}`;
+    const item = { name, o: Object.fromEntries([...PERSIST, 'skin', 'accent'].map((k) => [k, o[k]])), chat: { ...meta.chat } };
+    writePresets([...list.filter((p) => p.name !== name), item].slice(-10));
+    presetName.value = ''; toast(`'${name}' 저장됨`);
+  });
+  drawPresets();
+
   // ── 배경 ──
   const backPick = colorPicker({ value: o.backColor, title: '뒷배경 색', onChange(c) { o.backColor = c; change(); } });
   const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': '뒷배경 사진',
@@ -1472,6 +1476,7 @@ export function openExcerptDialog({ post, text }) {
       row('글자 색', seg('글자 색', 'textColor', [['auto', '자동'], ['white', '흰색'], ['black', '검정']]), txtPick.el),
       slider('선택 글자 블러', 'tblur')),
     shape: h('div', { class: 'xc-pane' },
+      row('내 프리셋', presetName, presetSave), presetRow,
       row('모양', shapeWrap),
       row('포인트 색', dot('#1fd17f', '초록'), dot('#ff4f9a', '핑크'), accPick.el, accNone),
       row('비율', seg('비율', 'ratio', [['auto', '자동'], ['1:1', '1:1'], ['4:5', '4:5'], ['3:4', '3:4'], ['9:16', '9:16'], ['16:9', '16:9']])),

@@ -112,18 +112,15 @@ export default async function editor(ctx) {
           e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input'));
         } });
       ta.value = b.text;
-      const hOut = h('output', {}, `${b.h}px`);
-      const hIn = h('input', { type: 'range', min: 120, max: 720, step: 20, value: b.h, 'aria-label': '글 속 높이', onInput() { b.h = Number(hIn.value); hOut.textContent = `${b.h}px`; autoDraft(); } });
-      const hRow = h('div', { class: 'cb-row' }, h('span', { class: 'cb-l' }, '글 속 높이'), hIn, hOut);
       const summary = h('small', { class: 'cb-sum' });
       const sum = () => { const first = b.text.split('\n').find((l) => l.trim()) || '(비어 있음)'; summary.textContent = `${b.text.split('\n').length}줄 · ${first.trim().slice(0, 36)}`; };
       const orphan = h('div', { class: 'cb-orphan', hidden: true }, h('small', {}, '본문에서 이 블록의 자리가 지워졌어요. 이대로 저장하면 이 블록은 빠져요.'),
         h('button', { type: 'button', class: 'chip-btn', onClick() { insert(`\n⟦code:${id}⟧\n`); syncBlocks(); } }, '본문에 다시 넣기'));
       const seg = h('div', { class: 'seg cb-seg', role: 'radiogroup', 'aria-label': '코드 종류' });
       const drawSeg = () => seg.replaceChildren(...LANGS.map(([v, name]) => h('button', { type: 'button', class: b.lang === v ? 'on' : '', role: 'radio', 'aria-checked': String(b.lang === v),
-        onClick() { b.lang = v; drawSeg(); hRow.hidden = v !== 'html'; autoDraft(); } }, name)));
-      drawSeg(); hRow.hidden = b.lang !== 'html';
-      const body = h('div', { class: 'cb-body' }, ta, hRow, orphan);
+        onClick() { b.lang = v; drawSeg(); autoDraft(); } }, name)));
+      drawSeg();
+      const body = h('div', { class: 'cb-body' }, ta, orphan);
       const paintFold = () => { body.hidden = !b.open; fold.textContent = b.open ? '접기' : '펼치기'; fold.setAttribute('aria-expanded', String(b.open)); summary.hidden = b.open; };
       const fold = h('button', { type: 'button', class: 'cb-fold', onClick() { b.open = !b.open; paintFold(); } });
       const del = h('button', { type: 'button', class: 'cb-del', 'aria-label': '코드 블록 지우기', title: '지우기',
@@ -392,14 +389,22 @@ export default async function editor(ctx) {
           const i = names.indexOf(who);
           const color = i >= 0 ? state.speakers[i].color || SPEAKER_COLORS[i % 6] : '';
           const sel = h('select', { 'aria-label': `${p.text.slice(0, 20)} 화자`, onChange() {
+            let list = names, k = Number(sel.value);
+            if (k === -3) { // 주요 인물이 아닌 사람
+              const extra = (prompt('등장인물 이름 (12자까지)', '행인') || '').replace(/[\s:："“”@\[\]]/g, '').slice(0, 12);
+              if (!extra) { drawLines(); return; }
+              list = names.includes(extra) ? names : [...names, extra];
+              k = list.indexOf(extra);
+            }
             const lines = bodyIn.value.split('\n');
-            lines[n] = writeLine(lines[n], Number(sel.value), names, talk ? p.kind : mode);
+            lines[n] = writeLine(lines[n], k, list, talk ? p.kind : mode);
             bodyIn.value = lines.join('\n');
             refreshBody();
           } },
             h('option', { value: '-1' }, '지문'),
             ...names.map((nm, k) => h('option', { value: String(k) }, nm)),
-            talk && i < 0 ? h('option', { value: '-2' }, who || '이름 없음') : null);
+            talk && i < 0 ? h('option', { value: '-2' }, `${who || '이름 없음'} (그 외)`) : null,
+            h('option', { value: '-3' }, '그 외 인물…'));
           sel.value = String(talk ? (i < 0 ? -2 : i) : -1);
           sel.disabled = !names.length || p.kind === 'mixed';
           return h('div', { class: 'spk-line' + (talk ? ' talk' : ''), style: color ? `border-left-color:${color}` : '' },

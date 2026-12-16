@@ -265,6 +265,7 @@ export function speakerOf(name, spk = SPK) {
   let i = spk.names.indexOf(k);
   const cfg = i >= 0 ? spk.list[i] : null;
   if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.names.length + spk.seen.size); i = spk.seen.get(k); }
+  if (!cfg && spk.names.length) return { who: k, s: i % 6, color: '#7b8480', side: 'l', solid: false, img: '' }; // 주요 인물이 아니면 회색
   return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid, img: cfg?.img || '' };
 }
 /** 말풍선 한 개의 색 변수(색을 지정했을 때만) */
@@ -400,7 +401,7 @@ export function mdLite(src, { embed = true, hideImages = false, veil = false, sp
         const code = inner.replace(/\n$/, '');
         if (lang === 'html' && embed) {
           // sandbox="" = 스크립트·폼·팝업·같은 출처 접근 전부 금지. srcdoc 은 esc 로 속성에서 빠져나갈 수 없게 해요.
-          return `<figure class="html-block"><iframe style="height:${boxH}px" sandbox="" referrerpolicy="no-referrer" loading="lazy" title="HTML 블록" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>html{scrollbar-width:none;-ms-overflow-style:none}::-webkit-scrollbar{width:0;height:0;display:none}html,body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#222}body{padding:10px}img{max-width:100%}</style>` + code)}"></iframe></figure>`;
+          return `<figure class="html-block"><iframe sandbox="allow-same-origin" referrerpolicy="no-referrer" loading="lazy" title="HTML 블록" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><base target="_blank"><style>html{scrollbar-width:none;-ms-overflow-style:none}::-webkit-scrollbar{width:0;height:0;display:none}html,body{margin:0;background:transparent;font:15px/1.6 system-ui,sans-serif;color:#222}body{display:flow-root}img{max-width:100%}</style>` + code)}"></iframe></figure>`;
         }
         return `<pre class="${lang === 'ascii' ? 'ascii-art' : 'code'}">${esc(code)}</pre>`;
       }
@@ -744,3 +745,14 @@ export function accentStyle(accent, fallback = '#1fd17f') {
   if (!isHex6(accent)) return `--acc:${fallback}`;
   return `--acc:${accent};--acc-set:${accent};` + Object.entries(accentPalette(accent)).map(([k, v]) => `--${k}:${v}`).join(';');
 }
+
+// HTML 블록 높이를 내용에 맞춰요. 스크립트는 계속 막혀 있어요(allow-scripts 없음)
+if (typeof document !== 'undefined') document.addEventListener('load', (e) => {
+  const f = e.target;
+  if (f?.tagName !== 'IFRAME' || !f.closest('.html-block')) return;
+  const body = f.contentDocument?.body;
+  if (!body) return;
+  body.style.color = getComputedStyle(f.parentElement).color;
+  const fit = () => { f.style.height = `${Math.ceil(body.getBoundingClientRect().height) + 2}px`; };
+  fit(); new ResizeObserver(fit).observe(body);
+}, true);
