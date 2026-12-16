@@ -2,6 +2,7 @@
 //  1) 쓰기       : 제목 · 본문(+도구)만 보여요
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
+import { cropImage } from './crop.js';
 import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers, normChat } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
@@ -389,19 +390,15 @@ export default async function editor(ctx) {
         }
         autoDraft();
       };
-      // 프로필 사진: 96px 정사각으로 줄여서 글에 같이 저장(외부 주소를 쓰지 않아서 이미지 저장도 막히지 않아요)
+      // 프로필 사진: 고른 뒤 자르는 창에서 위치·크기를 맞추면 96px 정사각으로 글에 같이 저장돼요(외부 주소를 안 써서 이미지 저장도 막히지 않아요)
       let avTarget = null;
       const avFile = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': '프로필 사진 고르기',
         async onChange() {
           const f = avFile.files?.[0], sp = avTarget; avFile.value = '';
           if (!f || !sp) return;
-          try {
-            const bmp = await createImageBitmap(f), cv = document.createElement('canvas'), k = Math.max(96 / bmp.width, 96 / bmp.height);
-            cv.width = cv.height = 96;
-            cv.getContext('2d').drawImage(bmp, (96 - bmp.width * k) / 2, (96 - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
-            sp.img = cv.toDataURL('image/jpeg', 0.82);
-            autoDraft(); draw(); refreshBody();
-          } catch (e) { toast('사진을 열 수 없어요.'); }
+          const url = await cropImage(f);
+          if (!url) return;
+          sp.img = url; autoDraft(); draw(); refreshBody();
         } });
       const refreshBody = () => bodyIn.dispatchEvent(new Event('input')); // 미리보기·임시저장 갱신
       let readOn = false;
@@ -425,10 +422,11 @@ export default async function editor(ctx) {
           sp.img ? h('button', { type: 'button', class: 'spk-avx', 'aria-label': `${sp.name} 사진 지우기`, title: '사진 지우기', onClick() { sp.img = ''; autoDraft(); draw(); refreshBody(); } }, '×') : null);
         return h('div', { class: 'spk-row' },
           av, pick.el,
-          h('button', { type: 'button', class: 'spk-pick', title: `${sp.name} 로 넣기`, onClick() { place(sp.name, i); } }, sp.name),
-          h('div', { class: 'seg spk-seg', role: 'group', 'aria-label': `${sp.name} 말풍선 쪽` }, sideBtn('l', '왼쪽'), sideBtn('r', '오른쪽')),
-          h('button', { type: 'button', class: 'spk-solid' + (sp.solid ? ' on' : ''), 'aria-pressed': String(!!sp.solid), title: '말풍선을 진한 색으로 채워요', onClick() { sp.solid = !sp.solid; autoDraft(); draw(); } }, '채움'),
-          h('button', { type: 'button', class: 'spk-auto', title: '색 · 쪽 · 채움을 자동으로 되돌려요', onClick() { sp.color = ''; sp.side = ''; sp.solid = false; autoDraft(); draw(); } }, '자동'),
+          h('button', { type: 'button', class: 'spk-pick', title: `${sp.name} 로 넣기`, onClick() { place(sp.name, i); } }, sp.name, mode === 'say' && i === 0 ? h('i', { class: 'spk-def' }, '기본') : null),
+          ...(mode === 'bubble' ? [ // 말풍선 전용: 어느 쪽에 · 진한 색으로 채움
+            h('div', { class: 'seg spk-seg', role: 'group', 'aria-label': `${sp.name} 말풍선 쪽` }, sideBtn('l', '왼쪽'), sideBtn('r', '오른쪽')),
+            h('button', { type: 'button', class: 'spk-solid' + (sp.solid ? ' on' : ''), 'aria-pressed': String(!!sp.solid), title: '말풍선을 진한 색으로 채워요', onClick() { sp.solid = !sp.solid; autoDraft(); draw(); } }, '채움')] : []),
+          h('button', { type: 'button', class: 'spk-auto', title: mode === 'bubble' ? '색 · 쪽 · 채움을 자동으로 되돌려요' : '색을 자동으로 되돌려요', onClick() { sp.color = ''; if (mode === 'bubble') { sp.side = ''; sp.solid = false; } autoDraft(); draw(); } }, '자동'),
           h('button', { type: 'button', class: 'spk-x', 'aria-label': `${sp.name} 지우기`, title: '말머리 지우기', onClick() { state.speakers.splice(i, 1); autoDraft(); draw(); } }, '✕'));
       };
       const draw = () => {
@@ -463,30 +461,44 @@ export default async function editor(ctx) {
       const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, mode === 'say' ? '“ ” 대사' : '💬 말풍선'),
         h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSpeakers }, '✕'));
       const presetSec = h('div', { class: 'spk-sec' }, h('small', {}, '내 프리셋'), presetBox);
-      // 표시 설정: 프로필 사진 · 대사 모양 · 따옴표 제거 (+ 말풍선에 붙일 시간 · 읽음)
+      // 설정은 쓰는 쪽에만: 말풍선 = 프로필 사진 · 시간/읽음 / 대사 = 표시 모양 · 따옴표 제거
       const optBox = h('div', { class: 'spk-sec spk-opts' });
+      const prev = h('div', { class: 'spk-sec' });
       const sw = (label, key) => {
         const b = h('button', { type: 'button', class: 'switch' + (state.chat[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!state.chat[key]), 'aria-label': label,
-          onClick() { state.chat[key] = !state.chat[key]; b.classList.toggle('on', state.chat[key]); b.setAttribute('aria-checked', String(state.chat[key])); refreshBody(); } });
+          onClick() { state.chat[key] = !state.chat[key]; b.classList.toggle('on', state.chat[key]); b.setAttribute('aria-checked', String(state.chat[key])); refreshBody(); drawPrev(); } });
         return h('div', { class: 'spk-opt' }, h('span', {}, label), b);
       };
-      const timeIn = h('input', { type: 'text', maxlength: 12, placeholder: '시간 (예: 오후 3:20)', 'aria-label': '말풍선 옆에 붙일 시간' });
-      const readBtn = h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': 'false', title: '읽음 표시도 붙이기', onClick() { readOn = !readOn; readBtn.classList.toggle('on', readOn); readBtn.setAttribute('aria-pressed', String(readOn)); } }, '읽음');
+      const timeIn = h('input', { type: 'text', maxlength: 12, placeholder: '예: 오후 3:20', 'aria-label': '말풍선 옆에 붙일 시간', onInput() { drawPrev(); } });
+      const readBtn = h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': 'false', title: '읽음 표시도 붙이기', onClick() { readOn = !readOn; readBtn.classList.toggle('on', readOn); readBtn.setAttribute('aria-pressed', String(readOn)); drawPrev(); } }, '읽음');
       function drawOpts() {
         const sayBtn = (v, name) => h('button', { type: 'button', class: state.chat.say === v ? 'on' : '', role: 'radio', 'aria-checked': String(state.chat.say === v),
           onClick() { state.chat.say = v; drawOpts(); refreshBody(); } }, name);
         optBox.replaceChildren(
-          sw('말풍선 프로필 사진 표시', 'avatar'),
-          h('div', { class: 'spk-opt' }, h('span', {}, '대사 표시'), h('div', { class: 'seg spk-seg', role: 'radiogroup', 'aria-label': '대사 표시 모양' }, sayBtn('plain', '기본'), sayBtn('script', '이름 | 대사'), sayBtn('profile', '사진 | 대사'))),
-          sw('대사 따옴표 자동 제거', 'unquote'),
-          ...(mode === 'bubble' ? [h('div', { class: 'spk-opt' }, timeIn, readBtn)] : []));
+          h('small', {}, mode === 'say' ? '대사 설정' : '말풍선 설정'),
+          ...(mode === 'say'
+            ? [h('div', { class: 'seg spk-seg spk-seg-wide', role: 'radiogroup', 'aria-label': '대사 표시 모양' }, sayBtn('plain', '기본'), sayBtn('script', '이름 | 대사'), sayBtn('profile', '사진 | 대사')),
+              sw('따옴표 자동 제거', 'unquote')]
+            : [sw('프로필 사진 표시', 'avatar'),
+              h('div', { class: 'spk-opt' }, h('span', {}, '옆에 붙일 시간'), timeIn, readBtn)]));
+        drawPrev();
+      }
+      function drawPrev() { // 지금 설정으로 이렇게 들어간다는 걸 바로 보여 줘요
+        const sps = state.speakers.slice(0, 3);
+        if (!sps.length) { prev.replaceChildren(); return; }
+        const tag = [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' ');
+        const sample = mode === 'say'
+          ? sps.map((sp, i) => `${i === 0 ? '' : sp.name + ': '}"안녕, 오늘 뭐 했어?"`).join('\n\n')
+          : [`@${sps[0].name} 안녕!`, `@${sps[0].name} 오늘 뭐 했어?${tag ? ` [${tag}]` : ''}`, ...sps.slice(1).map((sp) => `@${sp.name} 응, 안녕`)].join('\n');
+        prev.replaceChildren(h('small', {}, '이렇게 들어가요'), h('div', { class: 'md spk-prev', html: mdLite(sample, { speakers: state.speakers, chat: state.chat }) }));
       }
       const card = h('div', { class: 'modal-card spk-card', role: 'dialog', 'aria-label': '말머리 고르기' }, head,
         presetSec,
-        h('div', { class: 'spk-sec' }, h('small', {}, '이름을 누르면 드래그한 자리에 들어감'), list),
+        h('div', { class: 'spk-sec' }, h('small', {}, mode === 'say' ? '누구의 대사인지 눌러서 고르면 드래그한 자리에 들어가요 (맨 위가 기본 — 이름 없이 들어가요)' : '누가 말하는지 눌러서 고르면 드래그한 자리에 들어가요'), list),
         h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
-        h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '내 프리셋으로 저장')),
-        optBox, avFile);
+        optBox, prev,
+        h('div', { class: 'spk-sec' }, h('small', {}, '말머리 묶음 저장'), h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '내 프리셋으로 저장'))),
+        avFile);
       makeDraggable(card, head); // 머리줄을 잡고 옮길 수 있어요
       card.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); }); // 눌러도 글의 드래그가 풀리지 않게
       spPop = h('div', { class: 'modal sheet floating spk-float' }, card);

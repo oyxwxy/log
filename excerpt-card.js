@@ -1259,6 +1259,22 @@ export function openExcerptDialog({ post, text }) {
     return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l' }, label), input);
   };
 
+  // 말풍선 · 대사 표시 설정 — 이 발췌 이미지에만 적용돼요(글 자체의 설정은 그대로)
+  const chatSw = (label, key) => {
+    const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': label });
+    const paintSw = () => { sw.classList.toggle('on', !!meta.chat[key]); sw.setAttribute('aria-checked', String(!!meta.chat[key])); };
+    sw.addEventListener('click', () => { meta.chat[key] = !meta.chat[key]; paintSw(); change(); });
+    paintSw();
+    return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l wide' }, label));
+  };
+  const saySeg = () => {
+    const box = h('div', { class: 'seg wrap xc-seg', role: 'radiogroup', 'aria-label': '대사 표시 모양' });
+    const draw = () => box.replaceChildren(...[['plain', '기본'], ['script', '이름 | 대사'], ['profile', '사진 | 대사']].map(([v, name]) =>
+      h('button', { type: 'button', class: meta.chat.say === v ? 'on' : '', role: 'radio', 'aria-checked': String(meta.chat.say === v), onClick() { meta.chat.say = v; draw(); change(); } }, name)));
+    draw();
+    return box;
+  };
+
   // ── 글 ──
   const count = h('small', { class: 'xc-count' }, `${plain().length}/${MAX_CHARS}`);
   const ta = h('textarea', { rows: 5, maxlength: MAX_CHARS, 'aria-label': '발췌할 글', placeholder: free ? '글을 쓰거나 붙여넣기' : '글에서 드래그한 문장' });
@@ -1447,7 +1463,9 @@ export function openExcerptDialog({ post, text }) {
     slider('카드 여백', 'pad'), slider('카드 투명도', 'opacity'));
   const panes = {
     text: h('div', { class: 'xc-pane' }, ta, count,
-      field('제목', 'showTitle', titleIn), field('아스키', 'showIcon'), field('이름', 'showName', authorIn), field('날짜', 'showDate', dateIn)),
+      field('제목', 'showTitle', titleIn), field('아스키', 'showIcon'), field('이름', 'showName', authorIn), field('날짜', 'showDate', dateIn),
+      h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '말풍선'), chatSw('프로필 사진 표시', 'avatar')),
+      h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '대사'), saySeg(), chatSw('따옴표 자동 제거', 'unquote'))),
     type: h('div', { class: 'xc-pane' },
       slider('글자 크기', 'size'), slider('자간', 'ls'), slider('행간', 'lh'), slider('장평', 'sx'),
       row('글꼴', seg('글꼴', 'font', [['skin', '모양 따라'], ['ui', '고딕'], ['type', '조선굴림'], ['hand', '뚜레체']])),

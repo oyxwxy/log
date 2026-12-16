@@ -85,8 +85,10 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
     const err = h('small', { class: 'cp-err' });
 
     const draft = () => hsvToHex(hsv);
+    let live = false; // 첫 그리기 이후부터는 색을 바꾸는 즉시 적용해요
     const paint = (from) => {
       const c = draft();
+      if (live) commit(c);
       sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))`;
       sv.firstChild.style.left = `${hsv.s * 100}%`;
       sv.firstChild.style.top = `${(1 - hsv.v) * 100}%`;
@@ -124,7 +126,7 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
       if (n) { setHex(n); paint('hex'); }
       else { hex.classList.toggle('bad', long); err.textContent = long ? '올바른 헥스코드가 아니에요' : ''; }
     });
-    hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); close(); } });
 
     const sw = (c, title) => h('button', { type: 'button', class: 'cp-sw', 'data-c': c, title: title || c, 'aria-label': title || c, style: `background:${c}`, onClick: () => setHex(c) });
     const hist = colorHistory();
@@ -141,18 +143,18 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
       h('p', { class: 'cp-h' }, '추천 색상'),
       h('div', { class: 'cp-row' }, ...RECOMMENDED.map(([c, n]) => sw(c, n))),
       ...(hist.length ? [h('p', { class: 'cp-h' }, '최근 사용'), h('div', { class: 'cp-row' }, ...hist.map((c) => sw(c)))] : []),
-      h('div', { class: 'cp-actions' },
-        h('button', { type: 'button', class: 'btn ghost', onClick: close }, '취소'),
-        h('button', { type: 'button', class: 'btn', onClick: apply }, '적용')));
+      h('div', { class: 'cp-actions' }, h('button', { type: 'button', class: 'btn ghost', onClick: close }, '닫기')));
     paint();
+    live = true;
     return { draft, focus: () => sv.focus({ preventScroll: true }) };
   }
 
-  let api = null;
-  function apply() {
-    const n = normalizeHex(api?.draft());
-    if (!n) return;
-    cur = n; pushColor(n); paintTrigger(); close(); onChange?.(cur);
+  let api = null, dirty = false, queued = false;
+  function commit(c) { // 고르는 즉시 반영 (화면 갱신은 한 프레임에 한 번만)
+    const n = normalizeHex(c);
+    if (!n || n === cur) return;
+    cur = n; dirty = true; paintTrigger();
+    if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; onChange?.(cur); }); }
   }
   const onDoc = (e) => { if (!el.contains(e.target) && !pop.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -177,6 +179,7 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
     if (!compact) setTimeout(() => api.focus(), 0); // 꾸밈용 작은 피커는 글자 선택을 풀지 않게 포커스를 안 가져와요
   }
   function close() {
+    if (dirty) { pushColor(cur); dirty = false; } // 쓴 색은 닫을 때 최근 사용에 기록
     pop.hidden = true;
     if (pop.parentNode !== el) el.append(pop);
     document.removeEventListener('pointerdown', onDoc);
