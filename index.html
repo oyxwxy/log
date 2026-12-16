@@ -34,6 +34,27 @@
 <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="style.css">
 
+<style>
+#boot { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 2rem; text-align: center; background: var(--bg, #fff); color: var(--ink, #111513); font: 15px/1.7 system-ui, sans-serif; }
+#boot .bt { display: grid; justify-items: center; gap: 1.1rem; }
+#boot .bt-orb { position: relative; width: 4.2rem; height: 4.2rem; }
+#boot .bt-orb::before, #boot .bt-orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #1fd17f; opacity: 0; animation: bt-halo 2.4s ease-out infinite; }
+#boot .bt-orb::after { animation-delay: 1.2s; }
+#boot .bt-orb svg { position: relative; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 14px rgba(31, 209, 127, 0.35)); animation: bt-float 2.8s ease-in-out infinite; }
+#boot .bt-spin { transform-origin: 16px 16px; animation: bt-turn 2.2s linear infinite; }
+#boot .bt-name { display: flex; gap: 0.12em; font: 800 1.9rem/1 var(--f-display, 'GmarketSans', system-ui, sans-serif); letter-spacing: 0.08em; }
+#boot .bt-name i { font-style: normal; display: inline-block; animation: bt-hop 1.4s ease-in-out infinite; }
+#boot .bt-name i:nth-child(2) { animation-delay: 0.12s; } #boot .bt-name i:nth-child(3) { animation-delay: 0.24s; } #boot .bt-name i:nth-child(4) { animation-delay: 0.36s; color: #1fd17f; }
+#boot .bt-bar { position: relative; display: block; width: 8.5rem; height: 4px; overflow: hidden; border-radius: 4px; background: rgba(127, 140, 135, 0.22); }
+#boot .bt-bar u { position: absolute; top: 0; left: 0; width: 40%; height: 100%; border-radius: 4px; background: #1fd17f; animation: bt-slide 1.3s ease-in-out infinite; }
+#boot #boot-msg { margin: 0; min-height: 1.7em; font: 400 0.95rem/1.7 var(--f-mono, 'DungGeunMo', monospace); color: var(--ink-2, #5b6360); }
+@keyframes bt-turn { to { transform: rotate(360deg); } }
+@keyframes bt-float { 50% { transform: translateY(-6px); } }
+@keyframes bt-halo { 0% { transform: scale(0.9); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes bt-hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-0.28em); } }
+@keyframes bt-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { #boot *, #boot *::before, #boot *::after { animation: none !important; } #boot .bt-bar u { width: 100%; opacity: 0.5; } }
+</style>
 </head>
 <body>
   <canvas id="ascii-bg" aria-hidden="true"></canvas>
@@ -43,17 +64,32 @@
   <footer id="foot" class="foot"></footer>
   <div id="toasts" aria-live="polite"></div>
 
-  <div id="boot" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg,#ffffff);font:15px/1.7 system-ui,sans-serif;color:var(--ink,#111513);text-align:center;padding:2rem">
-    <div><b style="font-size:1.6rem;letter-spacing:.1em">LOOG</b><p id="boot-msg">불러오는 중…</p></div>
+  <div id="boot" role="status" aria-live="polite">
+    <div class="bt">
+      <div class="bt-orb" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#1fd17f"/><path class="bt-spin" d="M16 16m-1 0a1 1 0 1 1 2 0 4 4 0 1 1-7 0 8 8 0 1 1 14 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </div>
+      <b class="bt-name" aria-label="LOOG"><i>L</i><i>O</i><i>O</i><i>G</i></b>
+      <span class="bt-bar" aria-hidden="true"><u></u></span>
+      <p id="boot-msg">불러오는 중…</p>
+    </div>
   </div>
   <noscript><p style="padding:2rem;font-family:sans-serif">LOOG는 JavaScript가 필요합니다.</p></noscript>
   <script>
     // 모듈 로딩/실행이 실패해도 빈 화면 대신 원인을 보여줍니다.
     (function () {
+      var failed = false;
       function show(msg) {
         var el = document.getElementById('boot-msg');
-        if (el) el.innerHTML = msg;
+        if (el) { failed = true; el.innerHTML = msg; }
       }
+      // 기다리는 동안 문구를 살살 바꿔 줘요 (에러가 나면 멈춰요)
+      var lines = ['불러오는 중…', '로그를 모으는 중…', '별을 켜는 중…', '조금만 기다려 줘요…'], li = 0;
+      var tick = setInterval(function () {
+        var el = document.getElementById('boot-msg');
+        if (!el || failed) { clearInterval(tick); return; }
+        li = (li + 1) % lines.length; el.textContent = lines[li];
+      }, 1800);
       var hint =
         location.protocol === 'file:'
           ? '<br><b>file:// 로 직접 열면 동작하지 않아요.</b><br>로컬 서버(<code>npx serve -s .</code>)나 Firebase/GitHub Pages로 열어 주세요.'
