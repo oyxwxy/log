@@ -1,7 +1,7 @@
 // 발췌 이미지 — 글에서 고른 문장을 글 모양(스킨)별 카드 이미지(PNG)로 저장해요.
 // 외부 라이브러리 없이 캔버스로 직접 그려서, 자간·행간·장평·배경 투명도·블러를 바로 조절할 수 있어요.
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
-import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex } from './util.js';
+import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex, readLine } from './util.js';
 import { colorPicker } from './colorpicker.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
@@ -379,7 +379,7 @@ async function renderLayer(o, meta, photo, S) {
   };
   // 문단마다: 보통 글 / (메신저) 따옴표 대사 + 말머리 / @이름 말풍선 — 말머리 색 · 쪽 · 채움은 글의 말머리 설정을 따라요
   const spk = makeSpeakers(meta.speakers);
-  const chatO = normChat(meta.chat), AV = 30; // 말풍선 사진 표시 · 대사 모양 · 따옴표 제거 / 프로필 사진 지름
+  const chatO = { ...normChat(meta.chat), colors: meta.chat?.colors || {} }, AV = 30; // 말풍선 사진 표시 · 대사 모양 · 따옴표 제거 / 프로필 사진 지름
   const avImgs = new Map(); // 말머리 이름 → 프로필 사진(글에 같이 저장된 data 이미지라 저장해도 캔버스가 막히지 않아요)
   if (chatO.avatar || chatO.say === 'profile') {
     await Promise.all(spk.list.filter((x) => x.img).map(async (x) => {
@@ -400,8 +400,9 @@ async function renderLayer(o, meta, photo, S) {
     let pre = '', text = para, cut = 0, color = null, bub = null, prof = null, wrapW = innerW;
     if (!bm) prevBub = '';
     if (bm) {
-      const sp = speakerOf(bm[1], spk), pt = bubbleParts(bm[2]), cont = prevBub === bm[1], img = chatO.avatar ? avImgs.get(sp.who) || null : null;
+      const sp = speakerOf(bm[1], spk), pick = chatO.colors?.[sp.who], pt = bubbleParts(bm[2]), cont = prevBub === bm[1], img = chatO.avatar ? avImgs.get(sp.who) || null : null;
       prevBub = bm[1];
+      if (pick) sp.color = pick;
       const bg = sp.color ? (sp.solid ? sp.color : mixHex(sp.color, 22, '#ffffff')) : sp.s === 0 ? mix(acc, 24, '#ffffff') : BUB_TINT[sp.s];
       text = pt.text; cut = [...para].length - [...bm[2]].length;
       const tx = sp.color && sp.solid ? readableOn(sp.color) : '#111513';
@@ -411,9 +412,11 @@ async function renderLayer(o, meta, photo, S) {
     } else if (say) {
       const sp = speakerOf(m[2], spk);
       const nm = sp.who || realAuthor;
+      const pick = chatO.colors?.[sp.who];
+      if (pick) sp.color = pick;
       pre = chatO.say === 'script' ? `${nm} | ` : chatO.say === 'plain' && lay === 'messenger' ? `${nm} : ` : '';
       text = m[3]; cut = [...m[1]].length;
-      color = chatO.say === 'profile' ? bodyInk : sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
+      color = chatO.say === 'profile' && !pick ? bodyInk : sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
       if (chatO.say === 'profile') { prof = { id: ++profSeq, img: avImgs.get(sp.who) || null, ini: nm.slice(0, 1), color: sp.color || SPEAKER_COLORS[sp.s] || '#111513' }; wrapW = innerW - AV - 10; }
     }
     const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
@@ -1074,6 +1077,7 @@ const ALIGN_SVG = {
 const alignIcon = (k) => `<svg viewBox="0 0 16 12.5" width="16" height="13" aria-hidden="true"><path d="${ALIGN_SVG[k]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 /** post 가 없거나 id 가 없으면 ‘기본 발췌기’(글과 상관없이 아무 글이나 붙여 넣어 만드는 모드)예요 */
+const memDrafts = new Map(); // 잠긴 글은 브라우저에 남기지 않고 새로고침 전까지만 기억해요
 export function openExcerptDialog({ post, text }) {
   openDialog?.close();
   post = post || {};
@@ -1092,6 +1096,25 @@ export function openExcerptDialog({ post, text }) {
     date: clean(formatDate(post.createdAt || new Date(), false)),
     speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid, img }
     chat: normChat(post.chatOpts),         // 말풍선 사진 · 대사 모양 · 따옴표 제거
+  };
+  // ── 작업 이어하기: 창을 닫거나 새로고침해도 남아요 ──
+  const src = o.text, secret = !!(post?.locked || post?.enc), dKey = `loog.xc.draft.${post?.id || 'free'}`;
+  let draft = null, kept = true;
+  try { draft = secret ? memDrafts.get(dKey) : JSON.parse(storage.get(dKey) || 'null'); } catch (e) { draft = null; }
+  if (draft && (!src || draft.src === src)) { // 새로 다른 글을 드래그했으면 새 작업으로 시작해요
+    for (const k of ['text', 'skin', 'accent']) if (typeof draft[k] === 'string') o[k] = draft[k];
+    for (const k of ['title', 'author', 'date']) if (typeof draft[k] === 'string') meta[k] = draft[k];
+    Object.assign(meta.chat, draft.chat);
+    toast('이전 작업을 불러왔어요');
+  } else draft = null;
+  const keepDraft = () => {
+    if (!kept) return;
+    const d = { src: draft?.src ?? src, text: o.text, skin: o.skin, accent: o.accent, title: meta.title, author: meta.author, date: meta.date, chat: meta.chat };
+    if (secret) memDrafts.set(dKey, d); else storage.set(dKey, JSON.stringify(d));
+  };
+  const restart = () => { // 저장한 작업을 지우고 원문으로
+    kept = false; memDrafts.delete(dKey); storage.set(dKey, 'null');
+    openExcerptDialog({ post, text: draft?.src ?? src });
   };
   let photo = null, token = 0, raf = 0, closed = false;
   const sliders = {}, redraws = {}, painters = [];
@@ -1197,7 +1220,7 @@ export function openExcerptDialog({ post, text }) {
   };
   const change = () => {
     if (free) { storage.set('loog.xc.skin', o.skin); storage.set('loog.xc.accent', o.accent); }
-    saveSettings(o); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
+    saveSettings(o); keepDraft(); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
   };
 
   // ── 조절 부품 ──
@@ -1461,13 +1484,37 @@ export function openExcerptDialog({ post, text }) {
   // ── 글자 색: 기본 / 흰색 / 검정 / 직접 고르기 ──
   const txtPick = colorPicker({ value: '#ff4f9a', compact: true, kind: 'text', glyph: 'A', title: '글자 색 직접 고르기', onChange(c) { o.textColor = c; redraws.textColor?.(); change(); } });
 
+  // ── 인물별 말풍선 · 대사 색 (이 발췌 이미지에만) ──
+  const whoBox = h('div', { class: 'xc-grp' });
+  let whoKey = null;
+  function drawWho(force) {
+    const names = [...new Set(o.text.split('\n').map((ln) => {
+      const p = readLine(ln);
+      return p && (p.kind === 'say' || p.kind === 'bubble') ? p.name || post.speakers?.[0]?.name || '' : null;
+    }).filter((n) => n !== null))];
+    const key = JSON.stringify(names);
+    if (!force && key === whoKey) return;
+    whoKey = key;
+    whoBox.hidden = !names.length;
+    whoBox.replaceChildren(h('b', { class: 'xc-gt' }, '인물 색'), ...names.map((nm) => {
+      const now = meta.chat.colors?.[nm];
+      const set = (c) => { const next = { ...meta.chat.colors }; if (c) next[nm] = c; else delete next[nm]; meta.chat.colors = next; change(); };
+      const pick = colorPicker({ value: now || post.speakers?.find((s) => s.name === nm)?.color || '#ff4f9a', compact: true, title: `${nm || '대사'} 색`, onChange: set });
+      return row(nm || '대사', pick.el, smallBtn('기본', '원래 색으로', () => { set(''); drawWho(true); }));
+    }));
+  }
+  drawWho(); painters.push(() => drawWho(true));
+  ta.addEventListener('input', () => drawWho());
+
   // ── 탭: 글 / 글자 / 모양 / 배경 ──
   cardGrp.append(
     seg('카드 범위', 'scope', [['card', '카드 전체'], ['text', '글자 줄만']]),
     slider('카드 여백', 'pad'), slider('카드 투명도', 'opacity'));
   const panes = {
     text: h('div', { class: 'xc-pane' }, ta, count,
+      smallBtn('처음부터 다시', '저장된 작업을 지우고 원문으로', () => restart()),
       field('제목', 'showTitle', titleIn), field('아스키', 'showIcon'), field('이름', 'showName', authorIn), field('날짜', 'showDate', dateIn),
+      whoBox,
       h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '말풍선'), chatSw('프로필 사진 표시', 'avatar')),
       h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '대사'), saySeg(), chatSw('따옴표 자동 제거', 'unquote'))),
     type: h('div', { class: 'xc-pane' },
