@@ -1377,3 +1377,15 @@ pre.code { margin: 0.6em 0; padding: 0.8rem 1rem; background: var(--tint-1); bor
 .card.skin-sticky::after, .deco.tape { z-index: 3; }
 .md .say.say-profile, .md .say.say-profile .say-t { color: inherit !important; }
 .xc-presets, .xc-preset { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+/* 이름 | 대사: 이름만 색 */
+.md .say.say-script[data-s], .md .say.say-script .say-t { color: inherit !important; }
+.md .say-script[data-s='1'] .say-h { color: #2f6fe0; } .md .say-script[data-s='2'] .say-h { color: #e0368a; } .md .say-script[data-s='3'] .say-h { color: #1a9e5a; } .md .say-script[data-s='4'] .say-h { color: #7a4fe0; } .md .say-script[data-s='5'] .say-h { color: #e07a1a; }
+/* 인물 설정 */
+.spk-mode { min-width: 0; font: inherit; font-size: 0.85rem; }
+.pp-row { display: grid; gap: 0.4rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card-solid); }
+.pp-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.pp-line input[type='text'] { flex: 1 1 5rem; min-width: 0; }
+.pp-line .cp { flex: none; } .pp-line .cp.dim { opacity: 0.5; }
+.pp-line select.spk-mode { flex: 1 1 7rem; width: auto; }
+.spk-row select.spk-mode { width: auto; }

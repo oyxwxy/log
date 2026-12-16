@@ -206,7 +206,7 @@ export function readLine(line) {
   return { kind: /["“”]/.test(t) && !/^["“][^"“”]*["”]$/.test(t) ? 'mixed' : 'plain', name: '', text: t };
 }
 /** 한 줄의 화자를 바꿔 써요. idx < 0 이면 보통 글(지문)로. names = 말머리 이름 목록 */
-export function writeLine(line, idx, names, kind) {
+export function writeLine(line, idx, names, kind, def = names[0]) {
   const p = readLine(line);
   if (!p || p.kind === 'mixed') return line;
   let text = p.text;
@@ -214,7 +214,7 @@ export function writeLine(line, idx, names, kind) {
   if (pre && names.includes(pre[1])) text = pre[2]; // '이름: 대사' 로 붙여넣은 줄
   if (idx < 0) return text;
   if (kind === 'bubble') return `@${names[idx]} ${text.replace(/^["“](.*)["”]$/, '$1')}`;
-  return `${idx === 0 ? '' : names[idx] + ': '}"${text.replace(/^["“](.*)["”]$/, '$1').replace(/"/g, "'")}"`;
+  return `${names[idx] === def ? '' : names[idx] + ': '}"${text.replace(/^["“](.*)["”]$/, '$1').replace(/"/g, "'")}"`;
 }
 export const SPEAKER_COLORS = ['#111513', '#2f6fe0', '#e0368a', '#1a9e5a', '#7a4fe0', '#e07a1a'];
 /** 글자 위에서 읽기 좋은 글자색(밝은 바탕 → 검정, 어두운 바탕 → 흰색) */
@@ -224,11 +224,56 @@ export function readableOn(hex) {
 }
 // 말풍선 프로필 사진은 글에 같이 저장되는 작은 data 이미지(96px)만 받아요 — 외부 주소는 캔버스 저장을 막아서 안 써요
 const IMG_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]{20,30000}$/;
+const SAY_MODES = ['plain', 'script', 'profile'];
 /** 말풍선·대사 표시 설정: avatar = 프로필 사진 표시 · say = 대사 모양('plain' 기본 | 'script' 이름 | 대사 | 'profile' 사진 | 대사) · unquote = 따옴표 자동 제거 */
 export const normChat = (o) => {
   o = o && typeof o === 'object' ? o : {};
-  return { avatar: !!o.avatar, say: ['plain', 'script', 'profile'].includes(o.say) ? o.say : 'plain', unquote: !!o.unquote };
+  return { avatar: !!o.avatar, say: SAY_MODES.includes(o.say) ? o.say : 'plain', unquote: !!o.unquote, sayOn: o.sayOn !== false };
 };
+/** 저장용: sayOn 은 껐을 때만 남겨요(켠 상태의 글은 예전 보안 규칙으로도 올라가게) */
+export const packChat = (o) => { const c = normChat(o); if (c.sayOn) delete c.sayOn; return c; };
+// ── 인물 설정 도우미 ── noSay / noBub = 대사 · 말풍선 목록에서 따로 지운 표시(색 · 사진은 함께 써요)
+export const hiddenKey = (kind) => (kind === 'say' ? 'noSay' : 'noBub');
+export const defaultSayName = (list) => list.find((x) => !x.noSay)?.name || '';
+const escRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 본문 한 줄의 말한 사람 이름 바꾸기 (@이름 … / 이름: "…") */
+export const renameLine = (line, from, to) => line
+  .replace(new RegExp(`^(\\s*@)${escRe(from)}(?=\\s)`), (m, a) => a + to)
+  .replace(new RegExp(`^(\\s*)${escRe(from)}(?=\\s*[:：]\\s*["“])`), (m, a) => a + to);
+/** 이름 없는 대사 줄에 이름을 적어 둬요 — 기본 화자가 바뀌어도 말한 사람이 그대로이게 */
+export const nameSayLine = (line, name) => { const p = readLine(line); return p?.kind === 'say' && !p.name ? `${name}: ${line.trim()}` : line; };
+/** 한쪽 목록에서만 지워요. 양쪽에서 지웠고 글에도 안 쓰이면 완전히 삭제 */
+export function hideSpeaker(list, name, kind, text) {
+  return list.map((x) => (x.name === name ? { ...x, [hiddenKey(kind)]: true } : x))
+    .filter((x) => !(x.name === name && x.noSay && x.noBub && !text.split('\n').some((ln) => readLine(ln)?.name === name)));
+}
+// ── 인물 프리셋(글쓰기 · 발췌가 함께 써요): 이름 · 사진 · 색 · 쪽 · 채움 · 표시 방식 ──
+const PRE_KEY = 'loog.spk.presets';
+export function readSpkPresets() {
+  try { const a = JSON.parse(storage.get(PRE_KEY) || '[]'); return Array.isArray(a) ? a.slice(0, 6) : []; } catch (e) { return []; }
+}
+export const writeSpkPresets = (a) => storage.set(PRE_KEY, JSON.stringify(a));
+export const makeSpkPreset = (name, speakers, chat) => ({ name, items: normSpeakers(speakers), chat: normChat(chat) });
+/** 프리셋의 인물로 바꿔요. 프리셋에 없지만 글에 나오는 인물은 뒤에 남겨요.
+ *  이름 없이 저장된 예전 프리셋은 색 · 쪽 · 채움만 순서대로 입혀요. */
+export function applySpkPreset(speakers, preset, text) {
+  const items = Array.isArray(preset?.items) ? preset.items : [];
+  if (!items.some((x) => x?.name)) {
+    return speakers.map((sp, i) => ({ ...sp, color: items[i]?.color || '', side: items[i]?.side || '', solid: !!items[i]?.solid }));
+  }
+  const next = normSpeakers(items);
+  const inText = new Set(String(text).split('\n').map((ln) => readLine(ln)?.name).filter(Boolean));
+  return normSpeakers([...next, ...speakers.filter((x) => inText.has(x.name) && !next.some((n) => n.name === x.name))]);
+}
+// ── 내 기본값(이 브라우저에 저장) ──
+const DEF_KEY = 'loog.spk.default';
+export function readTalkDefaults() {
+  let d = null;
+  try { d = JSON.parse(storage.get(DEF_KEY) || 'null'); } catch (e) { d = null; }
+  return d ? { speakers: normSpeakers(d.speakers), chat: normChat(d.chat) } : null;
+}
+export const saveTalkDefaults = (speakers, chat) => storage.set(DEF_KEY, JSON.stringify({ speakers: normSpeakers(speakers), chat: normChat(chat) }));
+export const clearTalkDefaults = () => storage.set(DEF_KEY, 'null');
 let OPT = normChat();
 /** 말풍선 줄 끝의 [시간] 을 떼어내요 — [오후 3:20] · [읽음] · [오후 3:20 읽음] */
 export function bubbleParts(rest) {
@@ -249,14 +294,15 @@ export function normSpeakers(list) {
     seen.add(name);
     const color = isHex6(o.color ?? o.c) ? (o.color ?? o.c).toLowerCase() : '';
     const sd = o.side ?? o.s;
-    out.push({ name, color, side: sd === 'r' || sd === 'l' ? sd : '', solid: !!o.solid, img: IMG_RE.test(o.img) ? o.img : '' });
+    out.push({ name, color, side: sd === 'r' || sd === 'l' ? sd : '', solid: !!o.solid, img: IMG_RE.test(o.img) ? o.img : '',
+      ...(SAY_MODES.includes(o.say) ? { say: o.say } : {}), ...(o.noSay ? { noSay: true } : {}), ...(o.noBub ? { noBub: true } : {}) });
     if (out.length >= 6) break;
   }
   return out;
 }
 /** 말머리 목록(글마다 최대 6개) — 순서가 기본 색·말풍선 쪽을 정해요(첫 번째 = 글쓴이 = 오른쪽/검정) */
 let SPK = { list: [], names: [], seen: new Map(), def: '' };
-const makeSpk = (list) => { const l = normSpeakers(list); return { list: l, names: l.map((x) => x.name), seen: new Map(), def: l[0]?.name || '' }; };
+const makeSpk = (list) => { const l = normSpeakers(list); return { list: l, names: l.map((x) => x.name), seen: new Map(), def: defaultSayName(l) }; };
 export const makeSpeakers = makeSpk;
 /** 이름 → { who, s(0~5 기본 색 번호), color, side, solid }. 이름이 없으면 첫 번째 말머리(없으면 글쓴이) */
 export function speakerOf(name, spk = SPK) {
@@ -266,7 +312,7 @@ export function speakerOf(name, spk = SPK) {
   const cfg = i >= 0 ? spk.list[i] : null;
   if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.names.length + spk.seen.size); i = spk.seen.get(k); }
   if (!cfg && spk.names.length) return { who: k, s: i % 6, color: '#7b8480', side: 'l', solid: false, img: '' }; // 주요 인물이 아니면 회색
-  return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid, img: cfg?.img || '' };
+  return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid, img: cfg?.img || '', say: cfg?.say || '' };
 }
 /** 말풍선 한 개의 색 변수(색을 지정했을 때만) */
 function bubStyle(color, solid) {
@@ -277,10 +323,10 @@ function bubStyle(color, solid) {
 function sayLine(line) {
   const m = line.match(SAY_RE);
   const open = m ? m[1].trim().slice(-1) : '';
-  if (!m || (open === '"' && m[3].includes('"'))) return { html: inline(line) }; // "안녕" 그가 말했다 "잘가" 같은 줄은 대사로 보지 않아요
-  const { who, s, color, img } = speakerOf(m[2]);
-  const mode = OPT.say, text = `<span class="say-t"><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>`;
-  const head = mode === 'script' ? `<span class="say-h${who ? '' : ' me'}">${esc(who)}</span>`
+  if (!OPT.sayOn || !m || (open === '"' && m[3].includes('"'))) return { html: inline(line) }; // "안녕" 그가 말했다 "잘가" 같은 줄은 대사로 보지 않아요
+  const { who, s, color, img, say } = speakerOf(m[2]);
+  const mode = say || OPT.say, text = `<span class="say-t"><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>`;
+  const head = mode === 'script' ? `<span class="say-h${who ? '' : ' me'}"${color ? ` style="color:${color}"` : ''}>${esc(who)}</span>`
     : mode === 'profile' ? (img ? `<img class="say-av" src="${img}" alt="${esc(who)}">` : `<span class="say-av ini">${esc((who || '나').slice(0, 1))}</span>`) : '';
   return { say: true, html: `<span class="say${mode !== 'plain' ? ` say-${mode}` : ''}${OPT.unquote ? ' unq' : ''}"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"${color ? ` style="color:${color}"` : ''}>${head}${text}</span>` };
 }

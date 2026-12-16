@@ -1,7 +1,8 @@
 // 발췌 이미지 — 글에서 고른 문장을 글 모양(스킨)별 카드 이미지(PNG)로 저장해요.
 // 외부 라이브러리 없이 캔버스로 직접 그려서, 자간·행간·장평·배경 투명도·블러를 바로 조절할 수 있어요.
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
-import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex, readLine } from './util.js';
+import { peoplePanel } from './people-panel.js';
+import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex, readLine, readTalkDefaults, applySpkPreset } from './util.js';
 import { colorPicker } from './colorpicker.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
@@ -381,7 +382,7 @@ async function renderLayer(o, meta, photo, S) {
   const spk = makeSpeakers(meta.speakers);
   const chatO = { ...normChat(meta.chat), colors: meta.chat?.colors || {} }, AV = 30; // 말풍선 사진 표시 · 대사 모양 · 따옴표 제거 / 프로필 사진 지름
   const avImgs = new Map(); // 말머리 이름 → 프로필 사진(글에 같이 저장된 data 이미지라 저장해도 캔버스가 막히지 않아요)
-  if (chatO.avatar || chatO.say === 'profile') {
+  if (spk.list.some((x) => x.img)) {
     await Promise.all(spk.list.filter((x) => x.img).map(async (x) => {
       try { const im = new Image(); im.src = x.img; await im.decode(); avImgs.set(x.name, im); } catch (e) { /* 깨진 사진은 건너뜀 */ }
     }));
@@ -394,10 +395,9 @@ async function renderLayer(o, meta, photo, S) {
     const start = off; off += [...para].length + 1;
     if (!para.trim()) { lines.push({ t: '', blank: true, at: start }); prevBub = ''; return; }
     const bm = para.match(BUBBLE_RE);
-    const sayOn = lay === 'messenger' || chatO.say !== 'plain' || chatO.unquote;
-    const m = !bm && sayOn ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
+    const m = !bm && chatO.sayOn ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
     const say = !!m && !(open === '"' && m[3].includes('"'));
-    let pre = '', text = para, cut = 0, color = null, bub = null, prof = null, wrapW = innerW;
+    let preSt = null, preN = 0, pre = '', text = para, cut = 0, color = null, bub = null, prof = null, wrapW = innerW;
     if (!bm) prevBub = '';
     if (bm) {
       const sp = speakerOf(bm[1], spk), pick = chatO.colors?.[sp.who], pt = bubbleParts(bm[2]), cont = prevBub === bm[1], img = chatO.avatar ? avImgs.get(sp.who) || null : null;
@@ -414,17 +414,21 @@ async function renderLayer(o, meta, photo, S) {
       const nm = sp.who || realAuthor;
       const pick = chatO.colors?.[sp.who];
       if (pick) sp.color = pick;
-      pre = chatO.say === 'script' ? `${nm} | ` : chatO.say === 'plain' && lay === 'messenger' ? `${nm} : ` : '';
-      text = m[3]; cut = [...m[1]].length;
-      color = chatO.say === 'profile' && !pick ? bodyInk : sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
-      if (chatO.say === 'profile') { prof = { id: ++profSeq, img: avImgs.get(sp.who) || null, ini: nm.slice(0, 1), color: sp.color || SPEAKER_COLORS[sp.s] || '#111513' }; wrapW = innerW - AV - 10; }
+      const mode = sp.say || chatO.say, tint = sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
+      const bare = chatO.unquote || lay === 'messenger'; // 따옴표는 ‘자동 제거’를 켰거나 메신저 모양일 때만 빼요
+      pre = mode === 'script' ? `${nm} | ` : mode === 'plain' && lay === 'messenger' ? `${nm} : ` : '';
+      text = bare ? m[3] : open + m[3] + m[4].trim(); cut = [...m[1]].length - (bare ? 0 : 1);
+      color = mode === 'plain' ? tint : bodyInk;
+      if (mode === 'script') { preSt = { ...blankSt(), b: true, c: tint === bodyInk ? '' : tint }; preN = [...nm].length; } // 이름만 색
+      if (mode === 'profile') { prof = { id: ++profSeq, img: avImgs.get(sp.who) || null, ini: nm.slice(0, 1), color: sp.color || SPEAKER_COLORS[sp.s] || '#111513' }; wrapW = innerW - AV - 10; }
     }
     const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
-    wrapLines(pre + text, wrapW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : null) * sx + ls).forEach((l) => {
+    wrapLines(pre + text, wrapW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : g < preN ? preSt : null) * sx + ls).forEach((l) => {
       const f = [], sy = [], ix = [], av = []; let k = 0;
       for (const ch of l.t) {
-        const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null);
-        ix.push(q); av.push(mStyled(ch, q >= 0 ? ST[q] : null) * sx + ls); k++; // 글자 번호와 폭 — 화면에서 커서를 글자 위에 맞추는 데 써요
+        const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); const st = q >= 0 ? ST[q] || null : l.s + k < preN ? preSt : null;
+        sy.push(st);
+        ix.push(q); av.push(mStyled(ch, st) * sx + ls); k++; // 글자 번호와 폭 — 화면에서 커서를 글자 위에 맞추는 데 써요
       }
       lines.push({ ...l, idx: ix, adv: av, color, bub, prof, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
     });
@@ -1097,6 +1101,8 @@ export function openExcerptDialog({ post, text }) {
     speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid, img }
     chat: normChat(post.chatOpts),         // 말풍선 사진 · 대사 모양 · 따옴표 제거
   };
+  const mine = readTalkDefaults(); // 글에 인물 설정이 없으면 내 기본값으로 시작해요
+  if (mine && !meta.speakers.length) { meta.speakers = mine.speakers; meta.chat = mine.chat; }
   // ── 작업 이어하기: 창을 닫거나 새로고침해도 남아요 ──
   const src = o.text, secret = !!(post?.locked || post?.enc), dKey = `loog.xc.draft.${post?.id || 'free'}`;
   let draft = null, kept = true;
@@ -1105,11 +1111,12 @@ export function openExcerptDialog({ post, text }) {
     for (const k of ['text', 'skin', 'accent']) if (typeof draft[k] === 'string') o[k] = draft[k];
     for (const k of ['title', 'author', 'date']) if (typeof draft[k] === 'string') meta[k] = draft[k];
     Object.assign(meta.chat, draft.chat);
+    if (draft.speakers) meta.speakers = normSpeakers(draft.speakers);
     toast('이전 작업을 불러왔어요');
   } else draft = null;
   const keepDraft = () => {
     if (!kept) return;
-    const d = { src: draft?.src ?? src, text: o.text, skin: o.skin, accent: o.accent, title: meta.title, author: meta.author, date: meta.date, chat: meta.chat };
+    const d = { src: draft?.src ?? src, text: o.text, skin: o.skin, accent: o.accent, title: meta.title, author: meta.author, date: meta.date, chat: meta.chat, speakers: meta.speakers };
     if (secret) memDrafts.set(dKey, d); else storage.set(dKey, JSON.stringify(d));
   };
   const restart = () => { // 저장한 작업을 지우고 원문으로
@@ -1260,22 +1267,6 @@ export function openExcerptDialog({ post, text }) {
     return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l' }, label), input);
   };
 
-  // 말풍선 · 대사 표시 설정 — 이 발췌 이미지에만 적용돼요(글 자체의 설정은 그대로)
-  const chatSw = (label, key) => {
-    const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-label': label });
-    const paintSw = () => { sw.classList.toggle('on', !!meta.chat[key]); sw.setAttribute('aria-checked', String(!!meta.chat[key])); };
-    sw.addEventListener('click', () => { meta.chat[key] = !meta.chat[key]; paintSw(); change(); });
-    paintSw(); painters.push(paintSw);
-    return h('div', { class: 'xc-field' }, sw, h('span', { class: 'xc-l wide' }, label));
-  };
-  const saySeg = () => {
-    const box = h('div', { class: 'seg wrap xc-seg', role: 'radiogroup', 'aria-label': '대사 표시 모양' });
-    const draw = () => box.replaceChildren(...[['plain', '기본'], ['script', '이름 | 대사'], ['profile', '사진 | 대사']].map(([v, name]) =>
-      h('button', { type: 'button', class: meta.chat.say === v ? 'on' : '', role: 'radio', 'aria-checked': String(meta.chat.say === v), onClick() { meta.chat.say = v; draw(); change(); } }, name)));
-    draw(); painters.push(draw);
-    return box;
-  };
-
   // ── 글 ──
   const count = h('small', { class: 'xc-count' }, `${plain().length}/${MAX_CHARS}`);
   const ta = h('textarea', { rows: 5, maxlength: MAX_CHARS, 'aria-label': '발췌할 글', placeholder: free ? '글을 쓰거나 붙여넣기' : '글에서 드래그한 문장' });
@@ -1384,6 +1375,7 @@ export function openExcerptDialog({ post, text }) {
   function applyPreset(p) {
     for (const k of [...PERSIST, 'skin', 'accent']) if (k in p.o) o[k] = p.o[k];
     Object.assign(meta.chat, p.chat);
+    if (p.speakers?.length) meta.speakers = applySpkPreset(meta.speakers, { items: p.speakers }, plain());
     Object.values(redraws).forEach((f) => f()); Object.values(sliders).forEach((f) => f()); painters.forEach((f) => f());
     if (o.accent) accPick.set(o.accent);
     backPick.set(o.backColor); drawAcc(); change();
@@ -1395,7 +1387,7 @@ export function openExcerptDialog({ post, text }) {
   }
   const presetSave = smallBtn('저장', '지금 설정을 프리셋으로 저장', () => {
     const list = readPresets(), name = presetName.value.trim() || `프리셋 ${list.length + 1}`;
-    const item = { name, o: Object.fromEntries([...PERSIST, 'skin', 'accent'].map((k) => [k, o[k]])), chat: { ...meta.chat } };
+    const item = { name, o: Object.fromEntries([...PERSIST, 'skin', 'accent'].map((k) => [k, o[k]])), chat: { ...meta.chat }, speakers: normSpeakers(meta.speakers) };
     writePresets([...list.filter((p) => p.name !== name), item].slice(-10));
     presetName.value = ''; toast(`'${name}' 저장됨`);
   });
@@ -1451,7 +1443,9 @@ export function openExcerptDialog({ post, text }) {
       tsel = { anchor }; host.setPointerCapture(e.pointerId);
       return;
     }
-    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, cv: g.cv }; host.setPointerCapture(e.pointerId);
+    // 다시 그리면 캔버스가 교체되므로, 크기는 끌기 시작할 때 한 번만 재요
+    const w = g.cv.width, hh = g.cv.height, k = Math.max(w / photo.width, hh / photo.height) * (o.bgZoom / 100);
+    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, sc: 1 / g.cs, ow: photo.width * k - w, oh: photo.height * k - hh }; host.setPointerCapture(e.pointerId);
   });
   host.addEventListener('pointermove', (e) => {
     if (tsel) {
@@ -1463,8 +1457,7 @@ export function openExcerptDialog({ post, text }) {
       return;
     }
     if (!drag) return;
-    const cv = drag.cv, sc = 1 / Math.min(cv.clientWidth / cv.width, cv.clientHeight / cv.height);
-    const k = Math.max(cv.width / photo.width, cv.height / photo.height) * (o.bgZoom / 100), ow = photo.width * k - cv.width, oh = photo.height * k - cv.height;
+    const { sc, ow, oh } = drag;
     if (ow > 1) o.bgX = clamp(Math.round(drag.bx + (((e.clientX - drag.x) * sc) / (ow / 2)) * 100), -100, 100);
     if (oh > 1) o.bgY = clamp(Math.round(drag.by + (((e.clientY - drag.y) * sc) / (oh / 2)) * 100), -100, 100);
     change();
@@ -1484,27 +1477,18 @@ export function openExcerptDialog({ post, text }) {
   // ── 글자 색: 기본 / 흰색 / 검정 / 직접 고르기 ──
   const txtPick = colorPicker({ value: '#ff4f9a', compact: true, kind: 'text', glyph: 'A', title: '글자 색 직접 고르기', onChange(c) { o.textColor = c; redraws.textColor?.(); change(); } });
 
-  // ── 인물별 말풍선 · 대사 색 (이 발췌 이미지에만) ──
-  const whoBox = h('div', { class: 'xc-grp' });
-  let whoKey = null;
-  function drawWho(force) {
-    const names = [...new Set(o.text.split('\n').map((ln) => {
-      const p = readLine(ln);
-      return p && (p.kind === 'say' || p.kind === 'bubble') ? p.name || post.speakers?.[0]?.name || '' : null;
-    }).filter((n) => n !== null))];
-    const key = JSON.stringify(names);
-    if (!force && key === whoKey) return;
-    whoKey = key;
-    whoBox.hidden = !names.length;
-    whoBox.replaceChildren(h('b', { class: 'xc-gt' }, '인물 색'), ...names.map((nm) => {
-      const now = meta.chat.colors?.[nm];
-      const set = (c) => { const next = { ...meta.chat.colors }; if (c) next[nm] = c; else delete next[nm]; meta.chat.colors = next; change(); };
-      const pick = colorPicker({ value: now || post.speakers?.find((s) => s.name === nm)?.color || '#ff4f9a', compact: true, title: `${nm || '대사'} 색`, onChange: set });
-      return row(nm || '대사', pick.el, smallBtn('기본', '원래 색으로', () => { set(''); drawWho(true); }));
-    }));
-  }
-  drawWho(); painters.push(() => drawWho(true));
-  ta.addEventListener('input', () => drawWho());
+  // ── 인물 · 말풍선 · 대사 (이 발췌 이미지에만) ──
+  const editLines = (fn) => { // 한 줄씩 고쳐야 글자 꾸밈이 유지돼요
+    for (let i = 0; i < plain().split('\n').length; i++) {
+      const lines = plain().split('\n'), next = fn(lines[i], i);
+      if (next !== lines[i]) { lines[i] = next; patchModel(model, lines.join('\n')); }
+    }
+    ta.value = ta2.value = plain(); commit();
+  };
+  const people = peoplePanel({ meta, textIn: ta, editLines, changed: change });
+  painters.push(people.draw);
+  ta.addEventListener('input', people.sync);
+  ta2.addEventListener('input', people.sync);
 
   // ── 탭: 글 / 글자 / 모양 / 배경 ──
   cardGrp.append(
@@ -1514,9 +1498,7 @@ export function openExcerptDialog({ post, text }) {
     text: h('div', { class: 'xc-pane' }, ta, count,
       smallBtn('처음부터 다시', '저장된 작업을 지우고 원문으로', () => restart()),
       field('제목', 'showTitle', titleIn), field('아스키', 'showIcon'), field('이름', 'showName', authorIn), field('날짜', 'showDate', dateIn),
-      whoBox,
-      h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '말풍선'), chatSw('프로필 사진 표시', 'avatar')),
-      h('div', { class: 'xc-grp' }, h('b', { class: 'xc-gt' }, '대사'), saySeg(), chatSw('따옴표 자동 제거', 'unquote'))),
+      people.el),
     type: h('div', { class: 'xc-pane' },
       slider('글자 크기', 'size'), slider('자간', 'ls'), slider('행간', 'lh'), slider('장평', 'sx'),
       row('글꼴', seg('글꼴', 'font', [['skin', '모양 따라'], ['ui', '고딕'], ['type', '조선굴림'], ['hand', '뚜레체']])),

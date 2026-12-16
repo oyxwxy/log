@@ -3,7 +3,7 @@
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
 import { cropImage } from './crop.js';
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers, normChat, readLine, writeLine } from './util.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers, normChat, packChat, hiddenKey, defaultSayName, renameLine, nameSayLine, hideSpeaker, readTalkDefaults, saveTalkDefaults, clearTalkDefaults, readSpkPresets, writeSpkPresets, makeSpkPreset, applySpkPreset, readLine, writeLine } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
@@ -82,8 +82,8 @@ export default async function editor(ctx) {
       anonymous: !!original?.anonymous,
       hideText: !!original?.hideText,
       hideImages: !!original?.hideImages,
-      speakers: normSpeakers(original?.speakers), // [{ name, color, side, solid, img }]
-      chat: normChat(original?.chatOpts),         // { avatar, say, unquote }
+      speakers: normSpeakers(original ? original.speakers : readTalkDefaults()?.speakers), // [{ name, color, side, solid, img }]
+      chat: normChat(original ? original.chatOpts : readTalkDefaults()?.chat), // { avatar, say, unquote }
     };
     if (!SKINS.some((s) => s.id === state.skin)) state.skin = 'sticky';
     if (!VISIBILITY.some((v) => v.id === state.visibility)) state.visibility = 'public';
@@ -366,8 +366,6 @@ export default async function editor(ctx) {
     //  대사: 줄 전체를 따옴표로 감싸요  "안녕"  /  연인: "안녕"   → 메신저 스킨에서 앞에 말머리가 붙어요
     //  말풍선: 줄 맨 앞에 @이름  →  @연인 안녕!
     //  말머리마다 색 · 말풍선 쪽(왼쪽/오른쪽) · 채움을 정할 수 있고, 프리셋으로 한 번에 바꿔요.
-    const MY_KEY = 'loog.spk.presets';
-    const myPresets = () => { try { return JSON.parse(storage.get(MY_KEY) || '[]').slice(0, 6); } catch (e) { return []; } };
     let spPop = null;
     let dropLines = () => {};
     const onSpKey = (e) => { if (e.key === 'Escape') closeSpeakers(); };
@@ -385,27 +383,29 @@ export default async function editor(ctx) {
           const p = readLine(raw);
           if (!p) return null;
           const talk = p.kind === 'say' || p.kind === 'bubble';
-          const who = talk ? p.name || names[0] || '' : '';
+          const def = defaultSayName(state.speakers), kind = talk ? p.kind : mode;
+          const avail = state.speakers.filter((x) => !x[hiddenKey(kind)]).map((x) => x.name);
+          const who = talk ? p.name || def : '';
           const i = names.indexOf(who);
           const color = i >= 0 ? state.speakers[i].color || SPEAKER_COLORS[i % 6] : '';
           const sel = h('select', { 'aria-label': `${p.text.slice(0, 20)} 화자`, onChange() {
-            let list = names, k = Number(sel.value);
+            let list = avail, k = Number(sel.value);
             if (k === -3) { // 주요 인물이 아닌 사람
               const extra = (prompt('등장인물 이름 (12자까지)', '행인') || '').replace(/[\s:："“”@\[\]]/g, '').slice(0, 12);
               if (!extra) { drawLines(); return; }
-              list = names.includes(extra) ? names : [...names, extra];
+              list = avail.includes(extra) ? avail : [...avail, extra];
               k = list.indexOf(extra);
             }
             const lines = bodyIn.value.split('\n');
-            lines[n] = writeLine(lines[n], k, list, talk ? p.kind : mode);
+            lines[n] = writeLine(lines[n], k, list, kind, def);
             bodyIn.value = lines.join('\n');
             refreshBody();
           } },
             h('option', { value: '-1' }, '지문'),
-            ...names.map((nm, k) => h('option', { value: String(k) }, nm)),
-            talk && i < 0 ? h('option', { value: '-2' }, `${who || '이름 없음'} (그 외)`) : null,
+            ...avail.map((nm, k) => h('option', { value: String(k) }, nm)),
+            talk && !avail.includes(who) ? h('option', { value: '-2' }, `${who || '이름 없음'} (그 외)`) : null,
             h('option', { value: '-3' }, '그 외 인물…'));
-          sel.value = String(talk ? (i < 0 ? -2 : i) : -1);
+          sel.value = String(talk ? (avail.includes(who) ? avail.indexOf(who) : -2) : -1);
           sel.disabled = !names.length || p.kind === 'mixed';
           return h('div', { class: 'spk-line' + (talk ? ' talk' : ''), style: color ? `border-left-color:${color}` : '' },
             sel, h('span', { class: 'spk-line-k' }, p.kind === 'bubble' ? '💬' : p.kind === 'say' ? '“ ”' : ''),
@@ -428,15 +428,15 @@ export default async function editor(ctx) {
         const picked = v.slice(selS ? from : 0, to).split('\n');
         const ok = (ln) => { const p = readLine(ln); return p && p.kind !== 'mixed'; };
         if (picked.some(ok)) {
-          const names = state.speakers.map((x) => x.name);
+          const names = state.speakers.filter((x) => !x[hiddenKey(mode)]).map((x) => x.name);
           const tag = mode === 'bubble' ? [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' ') : '';
-          const out = picked.map((ln) => (ok(ln) ? writeLine(ln, idx, names, mode) + (tag && !/\]\s*$/.test(ln) ? ` [${tag}]` : '') : ln)).join('\n');
+          const out = picked.map((ln) => (ok(ln) ? writeLine(ln, names.indexOf(name), names, mode, defaultSayName(state.speakers)) + (tag && !/\]\s*$/.test(ln) ? ` [${tag}]` : '') : ln)).join('\n');
           bodyIn.setRangeText(out, selS ? from : 0, to, 'select');
           refreshBody(); autoDraft();
           return;
         }
         if (picked.some((ln) => readLine(ln))) { toast('지문과 대사가 섞인 줄이에요. 대사를 따로 줄바꿈해 주세요.'); return; }
-        if (mode === 'say') insert(`${idx === 0 ? '' : name + ': '}"${mid || '대사'}"`);
+        if (mode === 'say') insert(`${name === defaultSayName(state.speakers) ? '' : name + ': '}"${mid || '대사'}"`);
         else {
           const tag = [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' '); // 줄 끝 [시간 읽음]
           insert(`${selS === 0 || v[selS - 1] === '\n' ? '' : '\n'}@${name} ${mid.replace(/\n+/g, ' ') || '내용'}${tag ? ` [${tag}]` : ''}\n`);
@@ -451,18 +451,26 @@ export default async function editor(ctx) {
           if (!f || !sp) return;
           const url = await cropImage(f);
           if (!url) return;
-          sp.img = url; autoDraft(); draw(); refreshBody();
+          sp.img = url; if (mode === 'bubble') state.chat.avatar = true; autoDraft(); draw(); refreshBody();
         } });
       const refreshBody = () => bodyIn.dispatchEvent(new Event('input')); // 미리보기·임시저장 갱신
       let readOn = false;
-      const applyPreset = (items) => { // 순서대로 색 · 쪽 · 채움을 덮어써요(이름은 그대로). 말머리가 모자라면 새로 만들어요
-        state.speakers = state.speakers.map((sp, i) => ({ ...sp, color: items[i]?.color || '', side: items[i]?.side || '', solid: !!items[i]?.solid }));
-        const names = ['나', '상대', '친구', '친구2', '친구3', '친구4'];
-        for (let i = state.speakers.length; i < Math.min(items.length, 6); i++) {
-          let nm = names[i]; while (state.speakers.some((x) => x.name === nm)) nm += '_';
-          state.speakers.push({ name: nm, color: items[i].color || '', side: items[i].side || '', solid: !!items[i].solid });
-        }
-        autoDraft(); draw();
+      const applyPreset = (p) => {
+        state.speakers = applySpkPreset(state.speakers, p, bodyIn.value);
+        if (p.chat) state.chat = normChat(p.chat);
+        refreshBody(); autoDraft(); draw(); toast(`'${p.name}' 적용`);
+      };
+      const rename = (sp) => {
+        const n = cleanName(prompt('새 이름 (12자까지)', sp.name) || '');
+        if (!n || n === sp.name) return;
+        if (state.speakers.some((x) => x.name === n)) { toast('이미 있는 이름이에요.'); return; }
+        bodyIn.value = bodyIn.value.split('\n').map((ln) => renameLine(ln, sp.name, n)).join('\n');
+        sp.name = n; refreshBody(); autoDraft(); draw();
+      };
+      const remove = (sp) => { // 지금 열린 목록(대사 또는 말풍선)에서만 지워요
+        if (mode === 'say' && sp.name === defaultSayName(state.speakers)) bodyIn.value = bodyIn.value.split('\n').map((ln) => nameSayLine(ln, sp.name)).join('\n');
+        state.speakers = hideSpeaker(state.speakers, sp.name, mode, bodyIn.value);
+        refreshBody(); autoDraft(); draw();
       };
       const rowFor = (sp, i) => {
         const eff = sp.side || (i === 0 ? 'r' : 'l');
@@ -475,28 +483,34 @@ export default async function editor(ctx) {
           sp.img ? h('button', { type: 'button', class: 'spk-avx', 'aria-label': `${sp.name} 사진 지우기`, title: '사진 지우기', onClick() { sp.img = ''; autoDraft(); draw(); refreshBody(); } }, '×') : null);
         return h('div', { class: 'spk-row' },
           av, pick.el,
-          h('button', { type: 'button', class: 'spk-pick', title: `${sp.name} 로 넣기`, onClick() { place(sp.name, i); } }, sp.name, mode === 'say' && i === 0 ? h('i', { class: 'spk-def' }, '기본') : null),
+          h('button', { type: 'button', class: 'spk-pick', title: `${sp.name} 로 넣기`, onClick() { place(sp.name, i); } }, sp.name, mode === 'say' && sp.name === defaultSayName(state.speakers) ? h('i', { class: 'spk-def' }, '기본') : null),
+          h('button', { type: 'button', class: 'spk-x', 'aria-label': `${sp.name} 이름 바꾸기`, title: '이름 바꾸기', onClick() { rename(sp); } }, '✎'),
+          ...(mode === 'say' ? [h('select', { class: 'spk-mode', 'aria-label': `${sp.name} 대사 표시 모양`, onChange(e) { sp.say = e.target.value; autoDraft(); refreshBody(); drawPrev(); } },
+            ...[['', '전체 설정 따름'], ['plain', '기본'], ['script', '이름 | 대사'], ['profile', '사진 | 대사']].map(([v, n]) => h('option', { value: v, selected: (sp.say || '') === v }, n)))] : []),
           ...(mode === 'bubble' ? [ // 말풍선 전용: 어느 쪽에 · 진한 색으로 채움
             h('div', { class: 'seg spk-seg', role: 'group', 'aria-label': `${sp.name} 말풍선 쪽` }, sideBtn('l', '왼쪽'), sideBtn('r', '오른쪽')),
             h('button', { type: 'button', class: 'spk-solid' + (sp.solid ? ' on' : ''), 'aria-pressed': String(!!sp.solid), title: '말풍선을 진한 색으로 채워요', onClick() { sp.solid = !sp.solid; autoDraft(); draw(); } }, '채움')] : []),
           h('button', { type: 'button', class: 'spk-auto', title: mode === 'bubble' ? '색 · 쪽 · 채움을 자동으로 되돌려요' : '색을 자동으로 되돌려요', onClick() { sp.color = ''; if (mode === 'bubble') { sp.side = ''; sp.solid = false; } autoDraft(); draw(); } }, '자동'),
-          h('button', { type: 'button', class: 'spk-x', 'aria-label': `${sp.name} 지우기`, title: '말머리 지우기', onClick() { state.speakers.splice(i, 1); autoDraft(); draw(); } }, '✕'));
+          h('button', { type: 'button', class: 'spk-x', 'aria-label': `${sp.name} 지우기`, title: mode === 'say' ? '대사 목록에서만 지우기' : '말풍선 목록에서만 지우기', onClick() { remove(sp); } }, '✕'));
       };
       const draw = () => {
-        list.replaceChildren(...(state.speakers.length ? state.speakers.map(rowFor) : [h('small', { class: 'hint' }, '아직 말머리가 없어요. 아래에서 추가해 주세요.')]));
-        const mine = myPresets();
+        const shown = state.speakers.map((sp, i) => [sp, i]).filter(([sp]) => !sp[hiddenKey(mode)]);
+        list.replaceChildren(...(shown.length ? shown.map(([sp, i]) => rowFor(sp, i)) : [h('small', { class: 'hint' }, '아직 말머리가 없어요. 아래에서 추가해 주세요.')]));
+        const mine = readSpkPresets();
         presetSec.hidden = !mine.length;
         drawOpts();
         drawLines();
         presetBox.replaceChildren(
           ...mine.map((p, k) => h('span', { class: 'spk-mine' },
-            h('button', { type: 'button', class: 'chip-btn', title: '내 프리셋', onClick() { applyPreset(p.items); } }, p.name),
-            h('button', { type: 'button', class: 'spk-x', 'aria-label': `${p.name} 지우기`, onClick() { storage.set(MY_KEY, JSON.stringify(mine.filter((_, j) => j !== k))); draw(); } }, '✕'))));
+            h('button', { type: 'button', class: 'chip-btn', title: '내 프리셋', onClick() { applyPreset(p); } }, p.name),
+            h('button', { type: 'button', class: 'spk-x', 'aria-label': `${p.name} 지우기`, onClick() { writeSpkPresets(mine.filter((_, j) => j !== k)); draw(); } }, '✕'))));
       };
       const add = (raw) => {
         const n = cleanName(raw ?? input.value);
         if (!n) return;
-        if (state.speakers.some((x) => x.name === n)) { toast('이미 있는 말머리예요.'); return; }
+        const old = state.speakers.find((x) => x.name === n);
+        if (old?.[hiddenKey(mode)]) { delete old[hiddenKey(mode)]; input.value = ''; autoDraft(); draw(); return; }
+        if (old) { toast('이미 있는 말머리예요.'); return; }
         if (state.speakers.length >= 6) { toast('말머리는 6개까지예요.'); return; }
         state.speakers.push({ name: n, color: '', side: '', solid: false, img: '' }); input.value = ''; autoDraft(); draw();
       };
@@ -506,11 +520,10 @@ export default async function editor(ctx) {
       const saveName = h('input', { type: 'text', maxlength: 8, placeholder: '프리셋 이름', 'aria-label': '내 프리셋 이름' });
       const saveMine = () => {
         if (!state.speakers.length) { toast('먼저 말머리를 만들어 주세요.'); return; }
-        const mine = myPresets();
-        if (mine.length >= 6) { toast('내 프리셋은 6개까지예요. 하나를 지우고 저장해 주세요.'); return; }
-        const name = saveName.value.trim().slice(0, 8) || `내 ${mine.length + 1}`;
-        mine.push({ name, items: state.speakers.map(({ color, side, solid }) => ({ color, side, solid })) });
-        storage.set(MY_KEY, JSON.stringify(mine)); saveName.value = ''; draw(); toast('내 프리셋 저장');
+        const mine = readSpkPresets(), name = saveName.value.trim().slice(0, 8) || `내 ${mine.length + 1}`;
+        const next = [...mine.filter((p) => p.name !== name), makeSpkPreset(name, state.speakers, state.chat)]; // 같은 이름이면 덮어써요
+        if (next.length > 6) { toast('내 프리셋은 6개까지예요. 하나를 지우고 저장해 주세요.'); return; }
+        writeSpkPresets(next); saveName.value = ''; draw(); toast(`'${name}' 저장 (이름 · 사진 포함)`);
       };
       const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, mode === 'say' ? '“ ” 대사' : '💬 말풍선'),
         h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: closeSpeakers }, '✕'));
@@ -531,18 +544,18 @@ export default async function editor(ctx) {
         optBox.replaceChildren(
           h('small', {}, mode === 'say' ? '대사 설정' : '말풍선 설정'),
           ...(mode === 'say'
-            ? [h('div', { class: 'seg spk-seg spk-seg-wide', role: 'radiogroup', 'aria-label': '대사 표시 모양' }, sayBtn('plain', '기본'), sayBtn('script', '이름 | 대사'), sayBtn('profile', '사진 | 대사')),
+            ? [sw('대사 꾸미기 사용', 'sayOn'), h('div', { class: 'seg spk-seg spk-seg-wide', role: 'radiogroup', 'aria-label': '대사 표시 모양' }, sayBtn('plain', '기본'), sayBtn('script', '이름 | 대사'), sayBtn('profile', '사진 | 대사')),
               sw('따옴표 자동 제거', 'unquote')]
             : [sw('프로필 사진 표시', 'avatar'),
               h('div', { class: 'spk-opt' }, h('span', {}, '옆에 붙일 시간'), timeIn, readBtn)]));
         drawPrev();
       }
       function drawPrev() { // 지금 설정으로 이렇게 들어간다는 걸 바로 보여 줘요
-        const sps = state.speakers.slice(0, 3);
+        const sps = state.speakers.filter((x) => !x[hiddenKey(mode)]).slice(0, 3);
         if (!sps.length) { prev.replaceChildren(); return; }
         const tag = [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' ');
         const sample = mode === 'say'
-          ? sps.map((sp, i) => `${i === 0 ? '' : sp.name + ': '}"안녕, 오늘 뭐 했어?"`).join('\n\n')
+          ? sps.map((sp) => `${sp.name === defaultSayName(state.speakers) ? '' : sp.name + ': '}"안녕, 오늘 뭐 했어?"`).join('\n\n')
           : [`@${sps[0].name} 안녕!`, `@${sps[0].name} 오늘 뭐 했어?${tag ? ` [${tag}]` : ''}`, ...sps.slice(1).map((sp) => `@${sp.name} 응, 안녕`)].join('\n');
         prev.replaceChildren(h('small', {}, '이렇게 들어가요'), h('div', { class: 'md spk-prev', html: mdLite(sample, { speakers: state.speakers, chat: state.chat }) }));
       }
@@ -552,7 +565,10 @@ export default async function editor(ctx) {
         h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
         h('div', { class: 'spk-sec' }, h('small', {}, '지금 본문 — 줄마다 누가 말하는지 골라요'), lineBox),
         optBox, prev,
-        h('div', { class: 'spk-sec' }, h('small', {}, '말머리 묶음 저장'), h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '내 프리셋으로 저장'))),
+        h('div', { class: 'spk-sec' }, h('small', {}, '인물 프리셋 저장 (이름 · 사진 · 색 · 표시 방식)'), h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '내 프리셋으로 저장'))),
+        h('div', { class: 'spk-add' },
+          h('button', { type: 'button', class: 'btn ghost', onClick() { saveTalkDefaults(state.speakers, state.chat); toast('새 글 · 발췌의 기본값으로 저장'); } }, '지금 설정을 내 기본값으로'),
+          h('button', { type: 'button', class: 'chip-btn', onClick() { clearTalkDefaults(); toast('내 기본값을 지웠어요'); } }, '기본값 지우기')),
         avFile);
       makeDraggable(card, head); // 머리줄을 잡고 옮길 수 있어요
       card.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, .spk-lines')) e.preventDefault(); }); // 눌러도 글의 드래그가 풀리지 않게
@@ -773,7 +789,7 @@ export default async function editor(ctx) {
       }
       const data = {
         title: titleIn.value, body: getBody(), skin: state.skin, visibility: state.visibility, accent: state.accent,
-        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, hideText: state.hideText, hideImages: state.hideImages, speakers: state.speakers.slice(0, 6), chatOpts: { ...state.chat }, password,
+        noComments: !state.comments, noReactions: !state.reactions, anonymous: state.anonymous, hideText: state.hideText, hideImages: state.hideImages, speakers: state.speakers.slice(0, 6), chatOpts: packChat(state.chat), password,
         ogTitle: original?.ogTitle || '', ogDesc: original?.ogDesc || '', ogImage: original?.ogImage || '',
       };
       saveBtn.disabled = true;
