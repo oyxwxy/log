@@ -194,6 +194,28 @@ function renderTable(head, aligns, rows) {
 export const SAY_RE = /^(\s*(?:([^\s:："“”@]{1,12})\s*[:：]\s*)?["“])(.+?)(["”]\s*)$/;
 // 말풍선 한 줄:  @이름 하고 싶은 말
 export const BUBBLE_RE = /^@([^\s@:："“”]{1,12})\s+(.+)$/;
+// ── 붙여넣은 글에 화자만 지정하기 ──
+/** 본문 한 줄 읽기 → { kind: 'bubble'|'say'|'plain'|'mixed', name, text } · 빈 줄·제목·목록·인용·표·사진·코드 자리는 null */
+export function readLine(line) {
+  const t = line.trim();
+  if (!t || /^(#{1,3}\s|>|[-*]\s|\||!\[|⟦code:|```|-{3,}$|\*{3,}$)/.test(t)) return null;
+  let m = t.match(BUBBLE_RE);
+  if (m) return { kind: 'bubble', name: m[1], text: m[2] };
+  m = t.match(SAY_RE);
+  if (m && !(m[1].trim().endsWith('"') && m[3].includes('"'))) return { kind: 'say', name: m[2] || '', text: m[3] };
+  return { kind: /["“”]/.test(t) && !/^["“][^"“”]*["”]$/.test(t) ? 'mixed' : 'plain', name: '', text: t };
+}
+/** 한 줄의 화자를 바꿔 써요. idx < 0 이면 보통 글(지문)로. names = 말머리 이름 목록 */
+export function writeLine(line, idx, names, kind) {
+  const p = readLine(line);
+  if (!p || p.kind === 'mixed') return line;
+  let text = p.text;
+  const pre = p.kind === 'plain' || p.kind === 'mixed' ? text.match(/^([^\s:："“”@]{1,12})\s*[:：]\s*(.+)$/) : null;
+  if (pre && names.includes(pre[1])) text = pre[2]; // '이름: 대사' 로 붙여넣은 줄
+  if (idx < 0) return text;
+  if (kind === 'bubble') return `@${names[idx]} ${text.replace(/^["“](.*)["”]$/, '$1')}`;
+  return `${idx === 0 ? '' : names[idx] + ': '}"${text.replace(/^["“](.*)["”]$/, '$1').replace(/"/g, "'")}"`;
+}
 export const SPEAKER_COLORS = ['#111513', '#2f6fe0', '#e0368a', '#1a9e5a', '#7a4fe0', '#e07a1a'];
 /** 글자 위에서 읽기 좋은 글자색(밝은 바탕 → 검정, 어두운 바탕 → 흰색) */
 export function readableOn(hex) {

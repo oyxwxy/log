@@ -3,7 +3,7 @@
 //  2) 미리보기   : 글 화면 전체를 그대로 미리 보고, '모양 고르기' 팝업에서 스킨을 골라요
 //  3) 공개 · 색  : 공개 범위 · 비밀번호 · 댓글 · 포인트 색을 정하고 올려요
 import { cropImage } from './crop.js';
-import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers, normChat } from './util.js';
+import { h, mdLite, toast, imageToAscii, debounce, appPath, storage, formatDate, genId, makeDraggable, excerpt, postShareUrl, SPEAKER_COLORS, accentStyle, isHex6, normSpeakers, normChat, readLine, writeLine } from './util.js';
 import { getPost, createPost, updatePost, prepareImage, uploadBlob, listMyPosts, session, isMember, isAdmin } from './store.js';
 import { SKINS, VISIBILITY, skinOf, visOf } from './skins.js';
 import { colorPicker } from './colorpicker.js';
@@ -372,17 +372,65 @@ export default async function editor(ctx) {
     const MY_KEY = 'loog.spk.presets';
     const myPresets = () => { try { return JSON.parse(storage.get(MY_KEY) || '[]').slice(0, 6); } catch (e) { return []; } };
     let spPop = null;
+    let dropLines = () => {};
     const onSpKey = (e) => { if (e.key === 'Escape') closeSpeakers(); };
-    function closeSpeakers() { spPop?.remove(); spPop = null; document.removeEventListener('keydown', onSpKey); }
+    function closeSpeakers() { dropLines(); spPop?.remove(); spPop = null; document.removeEventListener('keydown', onSpKey); }
     const cleanName = (v) => String(v).replace(/[\s:："“”@]/g, '').slice(0, 12);
     function openSpeakers(mode) {
       closeSpeakers();
       const list = h('div', { class: 'spk-rows' });
+      const lineBox = h('div', { class: 'spk-lines' });
+      // 본문의 줄마다 지금 누가 말하는지 보여 주고, 바로 바꿔요 (본문을 다시 쓸 필요 없어요)
+      function drawLines() {
+        const names = state.speakers.map((x) => x.name);
+        const scroll = lineBox.scrollTop;
+        const rows = bodyIn.value.split('\n').map((raw, n) => {
+          const p = readLine(raw);
+          if (!p) return null;
+          const talk = p.kind === 'say' || p.kind === 'bubble';
+          const who = talk ? p.name || names[0] || '' : '';
+          const i = names.indexOf(who);
+          const color = i >= 0 ? state.speakers[i].color || SPEAKER_COLORS[i % 6] : '';
+          const sel = h('select', { 'aria-label': `${p.text.slice(0, 20)} 화자`, onChange() {
+            const lines = bodyIn.value.split('\n');
+            lines[n] = writeLine(lines[n], Number(sel.value), names, talk ? p.kind : mode);
+            bodyIn.value = lines.join('\n');
+            refreshBody();
+          } },
+            h('option', { value: '-1' }, '지문'),
+            ...names.map((nm, k) => h('option', { value: String(k) }, nm)),
+            talk && i < 0 ? h('option', { value: '-2' }, who || '이름 없음') : null);
+          sel.value = String(talk ? (i < 0 ? -2 : i) : -1);
+          sel.disabled = !names.length || p.kind === 'mixed';
+          return h('div', { class: 'spk-line' + (talk ? ' talk' : ''), style: color ? `border-left-color:${color}` : '' },
+            sel, h('span', { class: 'spk-line-k' }, p.kind === 'bubble' ? '💬' : p.kind === 'say' ? '“ ”' : ''),
+            h('span', { class: 'spk-line-t', title: p.kind === 'mixed' ? '지문과 따옴표가 섞인 줄이에요. 대사를 따로 줄바꿈하면 고를 수 있어요.' : p.text }, p.text));
+        }).filter(Boolean);
+        lineBox.replaceChildren(...(rows.length ? rows : [h('small', { class: 'hint' }, '본문에 글을 붙여 넣으면 여기에 줄이 나와요.')]));
+        lineBox.scrollTop = scroll;
+      }
+      bodyIn.addEventListener('input', drawLines);
+      dropLines = () => bodyIn.removeEventListener('input', drawLines);
       const presetBox = h('div', { class: 'spk-presets' });
       const place = (name, idx) => { // 누른 순간 글에서 드래그해 둔 자리(커서)에 바로 넣어요 — 팝업은 안 닫혀서 이어서 넣을 수 있어요
         const selS = bodyIn.selectionStart ?? bodyIn.value.length, selE = bodyIn.selectionEnd ?? selS;
         bodyIn.focus({ preventScroll: true }); bodyIn.setSelectionRange(selS, selE);
         const v = bodyIn.value, mid = v.slice(selS, selE);
+        // 글이 있는 줄에 커서를 두거나 드래그했으면, 그 줄들에 화자만 붙여요
+        const from = v.lastIndexOf('\n', selS - 1) + 1;
+        const last = selE > selS && v[selE - 1] === '\n' ? selE - 1 : selE;
+        const nl = v.indexOf('\n', last), to = nl < 0 ? v.length : nl;
+        const picked = v.slice(selS ? from : 0, to).split('\n');
+        const ok = (ln) => { const p = readLine(ln); return p && p.kind !== 'mixed'; };
+        if (picked.some(ok)) {
+          const names = state.speakers.map((x) => x.name);
+          const tag = mode === 'bubble' ? [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' ') : '';
+          const out = picked.map((ln) => (ok(ln) ? writeLine(ln, idx, names, mode) + (tag && !/\]\s*$/.test(ln) ? ` [${tag}]` : '') : ln)).join('\n');
+          bodyIn.setRangeText(out, selS ? from : 0, to, 'select');
+          refreshBody(); autoDraft();
+          return;
+        }
+        if (picked.some((ln) => readLine(ln))) { toast('지문과 대사가 섞인 줄이에요. 대사를 따로 줄바꿈해 주세요.'); return; }
         if (mode === 'say') insert(`${idx === 0 ? '' : name + ': '}"${mid || '대사'}"`);
         else {
           const tag = [timeIn.value.replace(/[\[\]]/g, '').trim(), readOn ? '읽음' : ''].filter(Boolean).join(' '); // 줄 끝 [시간 읽음]
@@ -434,6 +482,7 @@ export default async function editor(ctx) {
         const mine = myPresets();
         presetSec.hidden = !mine.length;
         drawOpts();
+        drawLines();
         presetBox.replaceChildren(
           ...mine.map((p, k) => h('span', { class: 'spk-mine' },
             h('button', { type: 'button', class: 'chip-btn', title: '내 프리셋', onClick() { applyPreset(p.items); } }, p.name),
@@ -494,13 +543,14 @@ export default async function editor(ctx) {
       }
       const card = h('div', { class: 'modal-card spk-card', role: 'dialog', 'aria-label': '말머리 고르기' }, head,
         presetSec,
-        h('div', { class: 'spk-sec' }, h('small', {}, mode === 'say' ? '누구의 대사인지 눌러서 고르면 드래그한 자리에 들어가요 (맨 위가 기본 — 이름 없이 들어가요)' : '누가 말하는지 눌러서 고르면 드래그한 자리에 들어가요'), list),
+        h('div', { class: 'spk-sec' }, h('small', {}, mode === 'say' ? '줄에 커서를 두거나 여러 줄을 드래그하고 이름을 누르면 그 줄에 붙어요 (맨 위가 기본)' : '줄에 커서를 두거나 여러 줄을 드래그하고 이름을 누르면 말풍선이 돼요'), list),
         h('div', { class: 'spk-add' }, input, h('button', { type: 'button', class: 'btn ghost', onClick() { add(); } }, '추가')), quick,
+        h('div', { class: 'spk-sec' }, h('small', {}, '지금 본문 — 줄마다 누가 말하는지 골라요'), lineBox),
         optBox, prev,
         h('div', { class: 'spk-sec' }, h('small', {}, '말머리 묶음 저장'), h('div', { class: 'spk-add' }, saveName, h('button', { type: 'button', class: 'btn ghost', onClick: saveMine }, '내 프리셋으로 저장'))),
         avFile);
       makeDraggable(card, head); // 머리줄을 잡고 옮길 수 있어요
-      card.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); }); // 눌러도 글의 드래그가 풀리지 않게
+      card.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, .spk-lines')) e.preventDefault(); }); // 눌러도 글의 드래그가 풀리지 않게
       spPop = h('div', { class: 'modal sheet floating spk-float' }, card);
       document.body.append(spPop);
       document.addEventListener('keydown', onSpKey);
