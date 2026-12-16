@@ -1034,8 +1034,12 @@ pre.ascii-art { overflow-x: auto; }
 .xc-cv { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
 .xc-cv canvas { cursor: text; }
 .xc-stage.editing .xc-cv canvas { cursor: default; }
-.xc-edit { position: absolute; z-index: 3; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; outline: 0; resize: none; overflow: hidden;
-  min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; color: transparent; -webkit-text-fill-color: transparent; box-shadow: none; cursor: text; }
+.xc-edit { position: absolute; z-index: 1; left: 0; top: 0; width: 2px; height: 1.2em; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; opacity: 0; pointer-events: none;
+  background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; font-size: 16px; }
+.xc-sel { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.xc-selr { position: absolute; border-radius: 2px; background: rgba(31, 209, 127, 0.35); }
+.xc-caret { position: absolute; width: 2px; margin-left: -1px; animation: xc-blink 1s steps(1) infinite; }
+@keyframes xc-blink { 50% { opacity: 0; } }
 .xc-edit::selection { background: rgba(31, 209, 127, 0.35); }
 .xc-fbar { position: absolute; z-index: 8; left: 50%; top: 0.5rem; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2rem; width: max-content; max-width: calc(100% - 0.8rem);
   padding: 0.3rem 0.45rem; border-radius: 16px; background: rgba(17, 21, 19, 0.94); color: #fff; box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.55); }
@@ -1293,8 +1297,7 @@ pre.code { margin: 0.6em 0; padding: 0.8rem 1rem; background: var(--tint-1); bor
 .xc-fmtb.on { background: var(--ink); color: var(--on-ink); }
 .xc-fmtb.f-al { display: inline-grid; place-items: center; padding: 0; width: 1.9rem; }
 .xc-fmtb.f-blur { font-weight: 700; }
-.xc-stage.photo canvas { cursor: grab; touch-action: none; }
-.xc-stage.photo canvas:active { cursor: grabbing; }
+.xc-cv canvas { cursor: text; touch-action: none; }
 .xc-field { display: flex; align-items: center; gap: 0.55rem; min-height: 2.1rem; }
 .xc-field .xc-l { flex: none; width: 3rem; font: 400 1rem var(--f-ui); color: var(--ink-2); }
 .xc-field input[type='text'] { flex: 1; min-width: 0; font-size: 0.95rem; }

@@ -321,7 +321,8 @@ async function renderLayer(o, meta, photo, S) {
   const K = { r: 18, padL: 28, padR: 28, outTop: 0, outBottom: 0, base: '#ffffff', ink: '#111513', ink2: '#5b6360',
     bodyFam: F_UI, titleFam: F_DISPLAY, titleSize: 19, titleLH: 26, titleW: 700, icon: 'head', iconColor: acc };
   switch (skin) {
-    case 'sticky': K.base = mix(acc, 8, '#ffffff'); break;
+    case 'sticky': Object.assign(K, { base: mix(acc, 8, '#ffffff'), bodyFam: F_HAND, titleFam: F_HAND, titleW: 400, titleSize: 22, titleLH: 29 }); break;
+    case 'paper': Object.assign(K, { bodyFam: F_TYPE, titleFam: F_TYPE, titleW: 400 }); break;
     case 'terminal': Object.assign(K, { base: '#0f1713', ink: '#d9f5e8', ink2: '#7aa896', bodyFam: F_MONO }); break;
     case 'win95': Object.assign(K, { base: '#c3c3c3', r: 0, padL: 24, padR: 24, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 18 }); break;
     case 'pantone': Object.assign(K, { r: 3, padL: 30, padR: 30, titleFam: F_UI, titleSize: 26, titleLH: 31, titleW: 800, icon: 'block', iconColor: '#ffffff' }); break;
@@ -329,17 +330,16 @@ async function renderLayer(o, meta, photo, S) {
     case 'folder': Object.assign(K, { base: '#f3f1ec', r: 5, outTop: 22, outBottom: 14, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 16, titleLH: 24 }); break;
     case 'ticket': Object.assign(K, { base: '#ecebe3', r: 3, padL: 54, padR: 26, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 20, titleLH: 28, titleW: 400 }); break;
     case 'messenger': Object.assign(K, { base: Kc('k1', '#fffef0'), r: 6, padL: 24, padR: 24, titleFam: F_UI, titleSize: 14, icon: 'none' }); break;
-    case 'strawberry': Object.assign(K, { base: Kc('k1', '#ffe4ea'), r: 16, padL: 58, padR: 26, ink: Kc('k6', '#5a2433'), ink2: Kc('k5', '#a1566b'), titleSize: 20, titleLH: 27, iconColor: Kc('k5', '#c2294e') }); break;
-    case 'sdcard': Object.assign(K, { base: Kc('k7', '#3a3937'), r: 10, padL: 30, padR: 30, ink: '#f3efe6', ink2: '#b8b2a4', titleSize: 20, titleLH: 27, iconColor: Kc('k3', '#ffd76a') }); break;
+    case 'strawberry': Object.assign(K, { bodyFam: F_HAND, titleFam: F_HAND, titleW: 400, base: Kc('k1', '#ffe4ea'), r: 16, padL: 58, padR: 26, ink: Kc('k6', '#5a2433'), ink2: Kc('k5', '#a1566b'), titleSize: 20, titleLH: 27, iconColor: Kc('k5', '#c2294e') }); break;
+    case 'sdcard': Object.assign(K, { bodyFam: F_MONO, base: Kc('k7', '#3a3937'), r: 10, padL: 30, padR: 30, ink: '#f3efe6', ink2: '#b8b2a4', titleSize: 20, titleLH: 27, iconColor: Kc('k3', '#ffd76a') }); break;
     case 'iphone': Object.assign(K, { base: '#ffffff', r: 36, padL: 28, padR: 28, titleFam: F_UI, titleSize: 28, titleLH: 34, titleW: 800, iconColor: Kc('k4', '#e5a400') }); break;
     case 'phone': Object.assign(K, { base: '#e3dfd2', r: 26, padL: 30, padR: 30, bodyFam: F_MONO, titleFam: F_MONO, titleSize: 16, titleLH: 22, iconColor: Kc('k4', '#e9792c') }); break;
     case 'lined': Object.assign(K, { base: '#fdfdfa', r: 3, padL: 58, padR: 26, outTop: 24, outBottom: 8, bodyFam: F_TYPE, titleFam: F_TYPE, titleSize: 20, titleLH: 28 }); break;
   }
-  if (plain) { // 카드 없음: 글꼴만 스킨 것을 쓰고 여백·장식은 없애요
-    Object.assign(K, { r: 18, padL: 28, padR: 28, outTop: 0, outBottom: 0, icon: 'head', iconColor: acc, base: '#ffffff', ink: '#111513', ink2: '#5b6360',
-      bodyFam: F_UI, titleFam: F_DISPLAY, titleSize: 19, titleLH: 26, titleW: 700 });
+  if (plain) { // 카드 없음: 글꼴만 모양 것을 쓰고 여백·장식은 없애요
+    Object.assign(K, { r: 18, padL: 28, padR: 28, outTop: 0, outBottom: 0, icon: 'head', iconColor: acc, base: '#ffffff', ink: '#111513', ink2: '#5b6360' });
   }
-  if (o.font !== 'skin') { const fam = { ui: F_UI, type: F_TYPE, hand: F_HAND }[o.font]; K.bodyFam = fam; K.titleFam = o.font === 'ui' ? F_DISPLAY : fam; if (o.font !== 'ui') K.titleW = 400; }
+  if (o.font !== 'skin') { const fam = { ui: F_UI, type: F_TYPE, hand: F_HAND }[o.font]; K.bodyFam = fam; K.titleFam = fam; K.titleW = o.font === 'ui' ? 700 : 400; }
   // 글자색: 직접 고르거나, 카드 없음이면 뒷배경에 맞춰 흰색/검정으로
   const lum = (hex) => { const [r, g, b] = hexRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
   const photoLum = (p) => { // 사진 평균 밝기(0~1) — 한 번만 재요
@@ -392,7 +392,7 @@ async function renderLayer(o, meta, photo, S) {
   let off = 0, bubSeq = 0, profSeq = 0, prevBub = '';
   T.split('\n').forEach((para) => {
     const start = off; off += [...para].length + 1;
-    if (!para.trim()) { lines.push({ t: '', blank: true }); prevBub = ''; return; }
+    if (!para.trim()) { lines.push({ t: '', blank: true, at: start }); prevBub = ''; return; }
     const bm = para.match(BUBBLE_RE);
     const sayOn = lay === 'messenger' || chatO.say !== 'plain' || chatO.unquote;
     const m = !bm && sayOn ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
@@ -418,9 +418,12 @@ async function renderLayer(o, meta, photo, S) {
     }
     const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
     wrapLines(pre + text, wrapW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : null) * sx + ls).forEach((l) => {
-      const f = [], sy = []; let k = 0;
-      for (const _ of l.t) { const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null); k++; }
-      lines.push({ ...l, color, bub, prof, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
+      const f = [], sy = [], ix = [], av = []; let k = 0;
+      for (const ch of l.t) {
+        const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null);
+        ix.push(q); av.push(mStyled(ch, q >= 0 ? ST[q] : null) * sx + ls); k++; // 글자 번호와 폭 — 화면에서 커서를 글자 위에 맞추는 데 써요
+      }
+      lines.push({ ...l, idx: ix, adv: av, color, bub, prof, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
     });
   });
 
@@ -555,10 +558,10 @@ async function renderLayer(o, meta, photo, S) {
   // ── 본문 ──
   y += (o._pad || 0) / 2; // 정한 비율보다 글이 짧으면 카드를 늘리고 글은 가운데로
   const bodyTop = y;
-  D.bubbles = []; D.avatars = [];
+  D.bubbles = []; D.avatars = []; D.blanks = [];
   const bodyItem = (l) => {
     const it = mk(l.t, x0, y, lhPx, bodyFont, l.color || bodyInk, mBody, sx, ls, 'body');
-    it.size = SIZE;
+    it.size = SIZE; it.idx = l.idx; it.adv = l.adv;
     if (l.flags) it.flags = l.flags;
     if (l.styles) {
       it.styles = l.styles; it.ms = mStyled; it.fv = bodyFontOf;
@@ -570,7 +573,7 @@ async function renderLayer(o, meta, photo, S) {
   };
   for (let gi = 0; gi < lines.length;) {
     const l = lines[gi];
-    if (l.blank) { y += lhPx * 0.55; gi++; continue; }
+    if (l.blank) { D.blanks.push({ x: x0, y, h: lhPx * 0.55, at: l.at }); y += lhPx * 0.55; gi++; continue; }
     if (l.bub) { // 같은 말풍선의 줄들을 한 상자로
       let gj = gi; while (gj < lines.length && lines[gj].bub?.id === l.bub.id) gj++;
       const its = lines.slice(gi, gj).map(bodyItem), b = l.bub, avW = b.img ? AV + 8 : 0;
@@ -690,7 +693,12 @@ async function renderLayer(o, meta, photo, S) {
   const tf = [S * fit, 0, 0, S * fit, tx * S, ty * S];
   const cv = newCanvas(Math.round(BASE_W * S), Math.round(H * S));
   const c = cv.getContext('2d');
-  cv.xc = { fit, tf, S, body: { x: x0, y: bodyTop, w: innerW, h: Math.max(lhPx, bodyBottom - bodyTop) },
+  const cmap = [ // 줄마다 { x, y, h, idx[], adv[], first, end } — 글 번호(첫 글자 ~ 끝 다음)와 글자 폭
+    ...items.filter((i) => i.group === 'body' && i.idx).map((i) => ({ x: i.x, y: i.y, h: lhPx, idx: i.idx, adv: i.adv })),
+    ...D.blanks.map((b) => ({ x: b.x, y: b.y, h: b.h, idx: [], adv: [], blank: true, first: b.at, end: b.at })),
+  ].sort((a, b) => a.y - b.y || a.x - b.x);
+  cmap.forEach((l) => { if (!l.blank) { const real = l.idx.filter((q) => q >= 0); l.first = real.length ? real[0] : 0; l.end = real.length ? real[real.length - 1] + 1 : 0; } });
+  cv.xc = { cmap, fit, tf, S, body: { x: x0, y: bodyTop, w: innerW, h: Math.max(lhPx, bodyBottom - bodyTop) },
     fam: K.bodyFam, ink: bodyInk, lhPx, sx, ls, size: SIZE, fs: FS, align: o.align };
 
   // 글자 줄 단위 영역(‘글자 줄만’ 범위일 때 이 영역만 카드가 돼요)
@@ -1107,41 +1115,96 @@ export function openExcerptDialog({ post, text }) {
     speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid, img }
     chat: normChat(post.chatOpts),         // 말풍선 사진 · 대사 모양 · 따옴표 제거
   };
-  let photo = null, token = 0, raf = 0, closed = false, focused = false;
+  let photo = null, token = 0, raf = 0, closed = false;
   const sliders = {}, redraws = {};
   const model = toModel(o.text);
   const plain = () => model.chars.join('');
-  const needsRaw = () => /(^|\n)@[^\s@:："“”]{1,12}\s+\S/.test(plain())
-    || ((o.skin === 'messenger' || meta.chat.say !== 'plain' || meta.chat.unquote) && /(^|\n)\s*(?:[^\s:："“”@]{1,12}\s*[:：]\s*)?["“].+["”]\s*(?=\n|$)/.test(plain()));
 
-  // 미리보기 — 글자는 카드 위에 투명한 입력칸을 얹어 그 자리에서 바로 고쳐요(입력칸·서식 표시는 안 보여요)
+  // 미리보기 — 보이는 카드 위에서 바로 고쳐요. 입력은 안 보이는 입력칸이 받고, 커서·선택 영역은 카드의 글자 자리에 맞춰 직접 그려요
   const host = h('div', { class: 'xc-cv' });
   const stage = h('div', { class: 'xc-stage' }, host);
   const hint = h('p', { class: 'xc-hint hint' });
-  const ta2 = h('textarea', { class: 'xc-edit', maxlength: MAX_CHARS, spellcheck: 'false', 'aria-label': '발췌 글' });
+  const ta2 = h('textarea', { class: 'xc-edit', maxlength: MAX_CHARS, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'aria-label': '발췌 글' });
   ta2.value = plain();
-  host.append(ta2);
-  const place = () => {
+  const selLayer = h('div', { class: 'xc-sel', 'aria-hidden': 'true' });
+  host.append(selLayer, ta2);
+  const geom = () => {
     const cv = host.querySelector('canvas');
-    if (!cv?.xc || !cv.clientWidth) return;
-    const X = cv.xc, cs = Math.min(cv.clientWidth / cv.width, cv.clientHeight / cv.height);
-    const offX = (cv.clientWidth - cv.width * cs) / 2, offY = (cv.clientHeight - cv.height * cs) / 2, a = X.tf[0] * cs;
-    Object.assign(ta2.style, {
-      left: `${offX + X.tf[4] * cs + X.body.x * a}px`, top: `${offY + X.tf[5] * cs + X.body.y * a}px`,
-      width: `${(X.body.w * a) / X.sx}px`, fontFamily: X.fam, fontSize: `${X.size * a}px`, lineHeight: `${X.lhPx * a}px`,
-      letterSpacing: `${(X.ls / X.sx) * a}px`, caretColor: X.ink, textAlign: X.align,
-      transform: `scaleX(${X.sx})`, transformOrigin: '0 0',
-    });
-    const rawOn = focused && needsRaw(), tc = rawOn ? X.ink : 'transparent';
-    ta2.style.color = tc; ta2.style.webkitTextFillColor = tc;
-    ta2.style.height = '0px';
-    ta2.style.height = `${Math.max(ta2.scrollHeight, X.body.h * a)}px`;
+    if (!cv?.xc || !cv.clientWidth) return null;
+    const cs = Math.min(cv.clientWidth / cv.width, cv.clientHeight / cv.height);
+    return { cv, X: cv.xc, cs, offX: (cv.clientWidth - cv.width * cs) / 2, offY: (cv.clientHeight - cv.height * cs) / 2 };
   };
+  const u2c = (v, i) => [...v.slice(0, i)].length; // 입력칸 위치(UTF-16) ↔ 글자 번호
+  const c2u = (v, c) => [...v].slice(0, c).join('').length;
+  const getSel = () => {
+    const v = ta2.value, s = u2c(v, ta2.selectionStart), e = u2c(v, ta2.selectionEnd), back = ta2.selectionDirection === 'backward';
+    return { s, e, anchor: back ? e : s, focus: back ? s : e };
+  };
+  let hintLine = -1, goalX = null; // 줄 끝 커서가 다음 줄 맨 앞과 헷갈리지 않게 / 위아래 이동 때 기억하는 가로 위치
+  const lineOf = (L, p) => {
+    if (hintLine >= 0 && L[hintLine] && L[hintLine].end === p) return hintLine;
+    let endI = -1;
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (l.blank) { if (l.first === p && endI < 0) endI = i; continue; }
+      if (p >= l.first && p < l.end) return i;
+      if (l.end === p) endI = i;
+    }
+    return endI;
+  };
+  const caretAt = (l, p) => {
+    let acc = l.x;
+    for (let k = 0; k < l.idx.length; k++) { if (l.idx[k] >= p) break; acc += l.adv[k]; }
+    return { x: acc, y: l.y, h: l.h };
+  };
+  const hitLine = (l, cx) => {
+    if (l.blank) return { p: l.first, atEnd: false };
+    let acc = l.x;
+    for (let k = 0; k < l.idx.length; k++) {
+      if (l.idx[k] >= 0 && cx < acc + l.adv[k] / 2) return { p: l.idx[k], atEnd: false };
+      acc += l.adv[k];
+    }
+    return { p: l.end, atEnd: true };
+  };
+  const hit = (g, cx, cy) => {
+    const L = g.X.cmap;
+    if (!L.length) return { p: 0, li: -1, atEnd: false };
+    let li = 0, best = Infinity;
+    L.forEach((l, i) => { const d = cy < l.y ? l.y - cy : cy > l.y + l.h ? cy - (l.y + l.h) : 0; if (d < best) { best = d; li = i; } });
+    return { ...hitLine(L[li], cx), li };
+  };
+  const toCard = (g, e) => {
+    const r = g.cv.getBoundingClientRect();
+    return [((e.clientX - r.left - g.offX) / g.cs - g.X.tf[4]) / g.X.tf[0], ((e.clientY - r.top - g.offY) / g.cs - g.X.tf[5]) / g.X.tf[0]];
+  };
+  const setSel = (a, f) => {
+    const v = ta2.value, ua = c2u(v, a), uf = c2u(v, f);
+    ta2.setSelectionRange(Math.min(ua, uf), Math.max(ua, uf), uf < ua ? 'backward' : 'forward');
+    paintSel();
+  };
+  function paintSel() { // 선택 영역 · 깜빡이는 커서를 카드 위에 그려요
+    selLayer.replaceChildren();
+    const g = geom();
+    if (!g || document.activeElement !== ta2) return;
+    const { X } = g, L = X.cmap, { s, e, focus } = getSel(), k = X.tf[0] * g.cs;
+    const px = (x) => g.offX + (X.tf[4] + x * X.tf[0]) * g.cs, py = (y) => g.offY + (X.tf[5] + y * X.tf[0]) * g.cs;
+    if (s !== e) {
+      L.forEach((l) => {
+        let x0 = null, x1 = null, acc = l.x;
+        l.idx.forEach((q, i) => { if (q >= s && q < e) { if (x0 == null) x0 = acc; x1 = acc + l.adv[i]; } acc += l.adv[i]; });
+        if (l.blank && l.first >= s && l.first < e) { x0 = l.x; x1 = l.x + 8; }
+        if (x0 != null) selLayer.append(h('i', { class: 'xc-selr', style: { left: `${px(x0)}px`, top: `${py(l.y)}px`, width: `${(x1 - x0) * k}px`, height: `${l.h * k}px` } }));
+      });
+    }
+    const li = lineOf(L, focus), pos = li >= 0 ? caretAt(L[li], focus) : { x: X.body.x, y: X.body.y, h: X.lhPx };
+    if (s === e) selLayer.append(h('i', { class: 'xc-caret', style: { left: `${px(pos.x)}px`, top: `${py(pos.y)}px`, height: `${pos.h * k}px`, background: X.ink } }));
+    Object.assign(ta2.style, { left: `${px(pos.x)}px`, top: `${py(pos.y)}px`, height: `${pos.h * k}px` }); // 한글 조합 창이 커서 옆에 뜨게
+  }
+  const place = paintSel;
   const paint = async () => {
     const my = ++token;
     let cv;
-    const raw = focused && needsRaw(); // 말풍선·대사 줄은 완성 모양과 글자 자리가 달라서, 고치는 동안만 평평한 글로 보여 줘요
-    try { cv = await renderCard(raw ? { ...o, editing: true, text: o.text.replace(/^/gm, '\u200b') } : { ...o, editing: false }, meta, photo, 1.5); } catch (e) { console.error(e); return; }
+    try { cv = await renderCard({ ...o, editing: false }, meta, photo, 1.5); } catch (e) { console.error(e); return; }
     if (my !== token || closed) return;
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '발췌 이미지 미리보기');
     const old = host.querySelector('canvas');
@@ -1210,9 +1273,29 @@ export function openExcerptDialog({ post, text }) {
   const onType = (el, other) => () => { patchModel(model, el.value); other.value = plain(); commit(); };
   ta.addEventListener('input', onType(ta, ta2));
   ta2.addEventListener('input', onType(ta2, ta));
-  const repaint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); };
-  ta2.addEventListener('focus', () => { focused = true; if (needsRaw()) repaint(); });
-  ta2.addEventListener('blur', () => { const was = focused && needsRaw(); focused = false; if (was) repaint(); });
+  const queueSel = () => requestAnimationFrame(paintSel);
+  ['focus', 'blur', 'select', 'keyup', 'input'].forEach((ev) => ta2.addEventListener(ev, queueSel));
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta2) queueSel(); });
+  ta2.addEventListener('input', () => { hintLine = -1; goalX = null; });
+  ta2.addEventListener('keydown', (e) => { // 위·아래·Home·End 는 카드에 보이는 줄 기준으로 움직여요
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) { goalX = null; hintLine = -1; return; }
+    const g = geom();
+    if (!g || !g.X.cmap.length) return;
+    e.preventDefault();
+    const L = g.X.cmap, { anchor, focus } = getSel(), li = lineOf(L, focus);
+    if (li < 0) return;
+    let p = focus;
+    if (e.key === 'Home') { p = L[li].first; hintLine = -1; goalX = null; }
+    else if (e.key === 'End') { p = L[li].end; hintLine = li; goalX = null; }
+    else {
+      goalX ??= caretAt(L[li], focus).x;
+      const t = li + (e.key === 'ArrowUp' ? -1 : 1);
+      if (t < 0) { p = 0; hintLine = -1; } else if (t >= L.length) { p = [...ta2.value].length; hintLine = -1; }
+      else { const r = hitLine(L[t], goalX); p = r.p; hintLine = r.atEnd ? t : -1; }
+    }
+    setSel(e.shiftKey ? anchor : p, p);
+  });
   const activeTa = () => (document.activeElement === ta ? ta : ta2);
   const rangeOf = (el) => [[...el.value.slice(0, el.selectionStart)].length, [...el.value.slice(0, el.selectionEnd)].length];
 
@@ -1309,28 +1392,50 @@ export function openExcerptDialog({ post, text }) {
         if (v === 'photo' && !photo) fileIn.click(); else change();
       } }, name)));
   drawBackdropSeg();
-  // 사진 위치: 미리보기를 끌면 바로 이동 (글자 위는 글 수정이라 제외)
-  let drag = null, moved = false;
+  // 미리보기를 누르면 그 자리에 커서, 끌면 글자 선택. 글 영역 밖을 끌면 사진 이동
+  let drag = null, tsel = null;
+  const inText = (g, cx, cy) => { const b = g.X.body; return cx >= b.x - 10 && cx <= b.x + b.w + 10 && cy >= b.y - 6 && cy <= b.y + b.h + 6; };
   host.addEventListener('pointerdown', (e) => {
-    moved = false;
-    const cv = host.querySelector('canvas');
-    if (o.backdrop !== 'photo' || !photo || !cv || e.target === ta2 || !e.target.closest('canvas')) return;
-    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, cv }; host.setPointerCapture(e.pointerId); e.preventDefault();
+    const g = geom();
+    if (!g || !e.target.closest('canvas')) return;
+    const [cx, cy] = toCard(g, e);
+    e.preventDefault(); // 눌러도 입력칸이 포커스를 잃지 않게
+    if (!(o.backdrop === 'photo' && photo) || inText(g, cx, cy)) {
+      const r = hit(g, cx, cy);
+      hintLine = r.atEnd ? r.li : -1; goalX = null;
+      const anchor = e.shiftKey && document.activeElement === ta2 ? getSel().anchor : r.p;
+      ta2.focus({ preventScroll: true }); setSel(anchor, r.p);
+      tsel = { anchor }; host.setPointerCapture(e.pointerId);
+      return;
+    }
+    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, cv: g.cv }; host.setPointerCapture(e.pointerId);
   });
   host.addEventListener('pointermove', (e) => {
+    if (tsel) {
+      const g = geom();
+      if (!g) return;
+      const [cx, cy] = toCard(g, e), r = hit(g, cx, cy);
+      hintLine = r.atEnd ? r.li : -1;
+      setSel(tsel.anchor, r.p);
+      return;
+    }
     if (!drag) return;
-    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) moved = true;
     const cv = drag.cv, sc = 1 / Math.min(cv.clientWidth / cv.width, cv.clientHeight / cv.height);
     const k = Math.max(cv.width / photo.width, cv.height / photo.height) * (o.bgZoom / 100), ow = photo.width * k - cv.width, oh = photo.height * k - cv.height;
     if (ow > 1) o.bgX = clamp(Math.round(drag.bx + (((e.clientX - drag.x) * sc) / (ow / 2)) * 100), -100, 100);
     if (oh > 1) o.bgY = clamp(Math.round(drag.by + (((e.clientY - drag.y) * sc) / (oh / 2)) * 100), -100, 100);
     change();
   });
-  const endDrag = () => { drag = null; };
+  const endDrag = () => { drag = null; tsel = null; };
   host.addEventListener('pointerup', endDrag); host.addEventListener('pointercancel', endDrag);
-  host.addEventListener('click', (e) => { // 글자 말고 카드 어디를 눌러도 글 수정으로
-    if (moved || e.target === ta2 || !e.target.closest('canvas')) return;
-    ta2.focus({ preventScroll: true }); ta2.setSelectionRange(ta2.value.length, ta2.value.length);
+  host.addEventListener('dblclick', (e) => { // 두 번 누르면 단어 선택
+    const g = geom();
+    if (!g || !e.target.closest('canvas')) return;
+    const [cx, cy] = toCard(g, e), { p } = hit(g, cx, cy), ch = [...ta2.value];
+    let a = p, b = p;
+    while (a > 0 && !/\s/.test(ch[a - 1])) a--;
+    while (b < ch.length && !/\s/.test(ch[b])) b++;
+    if (b > a) setSel(a, b);
   });
 
   // ── 글자 색: 기본 / 흰색 / 검정 / 직접 고르기 ──
@@ -1346,7 +1451,6 @@ export function openExcerptDialog({ post, text }) {
     type: h('div', { class: 'xc-pane' },
       slider('글자 크기', 'size'), slider('자간', 'ls'), slider('행간', 'lh'), slider('장평', 'sx'),
       row('글꼴', seg('글꼴', 'font', [['skin', '모양 따라'], ['ui', '고딕'], ['type', '조선굴림'], ['hand', '뚜레체']])),
-      row('정렬', seg('정렬', 'align', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], () => drawAlignBtns())),
       row('글자 색', seg('글자 색', 'textColor', [['auto', '자동'], ['white', '흰색'], ['black', '검정']]), txtPick.el),
       slider('선택 글자 블러', 'tblur')),
     shape: h('div', { class: 'xc-pane' },
