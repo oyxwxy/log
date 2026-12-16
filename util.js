@@ -200,7 +200,22 @@ export function readableOn(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111513' : '#ffffff';
 }
-/** 말머리 목록을 { name, color, side, solid } 로 정리해요(글마다 최대 6개).
+// 말풍선 프로필 사진은 글에 같이 저장되는 작은 data 이미지(96px)만 받아요 — 외부 주소는 캔버스 저장을 막아서 안 써요
+const IMG_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]{20,30000}$/;
+/** 말풍선·대사 표시 설정: avatar = 프로필 사진 표시 · say = 대사 모양('plain' 기본 | 'script' 이름 | 대사 | 'profile' 사진 | 대사) · unquote = 따옴표 자동 제거 */
+export const normChat = (o) => {
+  o = o && typeof o === 'object' ? o : {};
+  return { avatar: !!o.avatar, say: ['plain', 'script', 'profile'].includes(o.say) ? o.say : 'plain', unquote: !!o.unquote };
+};
+let OPT = normChat();
+/** 말풍선 줄 끝의 [시간] 을 떼어내요 — [오후 3:20] · [읽음] · [오후 3:20 읽음] */
+export function bubbleParts(rest) {
+  const m = rest.match(/\s*\[([^\[\]]{1,20})\]\s*$/);
+  if (!m || !rest.slice(0, m.index).trim()) return { text: rest, time: '', read: false };
+  const raw = m[1].trim(), read = raw.includes('읽음');
+  return { text: rest.slice(0, m.index), time: raw.replace('읽음', '').replace(/[·|,]/g, ' ').replace(/\s+/g, ' ').trim(), read };
+}
+/** 말머리 목록을 { name, color, side, solid, img } 로 정리해요(글마다 최대 6개).
  *  color '' = 자동(순서대로 검정·파랑·분홍…) · side 'r' | 'l' | '' = 자동(첫 번째는 오른쪽, 나머지는 왼쪽) · solid = 말풍선을 진한 색으로 채움.
  *  예전 글의 이름 문자열 목록도 받아요. */
 export function normSpeakers(list) {
@@ -212,7 +227,7 @@ export function normSpeakers(list) {
     seen.add(name);
     const color = isHex6(o.color ?? o.c) ? (o.color ?? o.c).toLowerCase() : '';
     const sd = o.side ?? o.s;
-    out.push({ name, color, side: sd === 'r' || sd === 'l' ? sd : '', solid: !!o.solid });
+    out.push({ name, color, side: sd === 'r' || sd === 'l' ? sd : '', solid: !!o.solid, img: IMG_RE.test(o.img) ? o.img : '' });
     if (out.length >= 6) break;
   }
   return out;
@@ -224,11 +239,11 @@ export const makeSpeakers = makeSpk;
 /** 이름 → { who, s(0~5 기본 색 번호), color, side, solid }. 이름이 없으면 첫 번째 말머리(없으면 글쓴이) */
 export function speakerOf(name, spk = SPK) {
   const k = name || spk.def;
-  if (!k) return { who: '', s: 0, color: '', side: 'r', solid: false };
+  if (!k) return { who: '', s: 0, color: '', side: 'r', solid: false, img: '' };
   let i = spk.names.indexOf(k);
   const cfg = i >= 0 ? spk.list[i] : null;
   if (i < 0) { if (!spk.seen.has(k)) spk.seen.set(k, spk.names.length + spk.seen.size); i = spk.seen.get(k); }
-  return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid };
+  return { who: k, s: i % 6, color: cfg?.color || '', side: cfg?.side || (i === 0 ? 'r' : 'l'), solid: !!cfg?.solid, img: cfg?.img || '' };
 }
 /** 말풍선 한 개의 색 변수(색을 지정했을 때만) */
 function bubStyle(color, solid) {
@@ -240,13 +255,17 @@ function sayLine(line) {
   const m = line.match(SAY_RE);
   const open = m ? m[1].trim().slice(-1) : '';
   if (!m || (open === '"' && m[3].includes('"'))) return { html: inline(line) }; // "안녕" 그가 말했다 "잘가" 같은 줄은 대사로 보지 않아요
-  const { who, s, color } = speakerOf(m[2]);
-  return { say: true, html: `<span class="say"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"${color ? ` style="color:${color}"` : ''}><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>` };
+  const { who, s, color, img } = speakerOf(m[2]);
+  const mode = OPT.say, text = `<span class="say-t"><span class="qm">${esc(open)}</span>${inline(m[3])}<span class="qm">${esc(m[4].trim())}</span></span>`;
+  const head = mode === 'script' ? `<span class="say-h${who ? '' : ' me'}">${esc(who)}</span>`
+    : mode === 'profile' ? (img ? `<img class="say-av" src="${img}" alt="${esc(who)}">` : `<span class="say-av ini">${esc((who || '나').slice(0, 1))}</span>`) : '';
+  return { say: true, html: `<span class="say${mode !== 'plain' ? ` say-${mode}` : ''}${OPT.unquote ? ' unq' : ''}"${who ? ` data-who="${esc(who)}"` : ''} data-s="${s}"${color ? ` style="color:${color}"` : ''}>${head}${text}</span>` };
 }
 
 function blocks(text) {
   const out = [];
   let chat = []; // 이어진 말풍선 줄들
+  let chatPrev = ''; // 바로 앞 말풍선의 말한 사람 — 같은 사람이 이어 말하면 이름·꼬리·사진을 생략해요
   let para = [];
   let list = null; // { t: 'ul' | 'ol', items: [] }
   let quote = [];
@@ -261,7 +280,7 @@ function blocks(text) {
   };
   const flushC = () => {
     if (chat.length) out.push(`<div class="chat">${chat.join('')}</div>`);
-    chat = [];
+    chat = []; chatPrev = '';
   };
   const flushL = () => {
     if (list) out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.t}>`);
@@ -295,7 +314,11 @@ function blocks(text) {
     if (bub) { // 말풍선: 이어진 줄은 한 묶음으로, 첫 번째 말머리는 오른쪽
       flushP(); flushL(); flushQ();
       const { s, color, side, solid } = speakerOf(bub[1]), st = bubStyle(color, solid);
-      chat.push(`<div class="bub s${s} ${side}"${st ? ` style="${st}"` : ''}><b>${esc(bub[1])}</b><span>${inline(bub[2])}</span></div>`);
+      const { text: bt, time, read } = bubbleParts(bub[2]), cont = chatPrev === bub[1], img = speakerOf(bub[1]).img;
+      chatPrev = bub[1];
+      const av = OPT.avatar && img ? (cont ? '<span class="bub-av ph"></span>' : `<img class="bub-av" src="${img}" alt="${esc(bub[1])}">`) : '';
+      const meta = time || read ? `<span class="bub-meta">${read ? '<i class="rd">읽음</i>' : ''}${time ? `<i class="tm">${esc(time)}</i>` : ''}</span>` : '';
+      chat.push(`<div class="bub-row s${s} ${side}${cont ? ' cont' : ''}" data-who="${esc(bub[1])}"${st ? ` style="${st}"` : ''}>${av}<div class="bub-col">${cont ? '' : `<b class="bub-name">${esc(bub[1])}</b>`}<div class="bub-line"><div class="bub s${s} ${side}">${inline(bt)}</div>${meta}</div></div></div>`);
       continue;
     }
     flushC();
@@ -336,9 +359,10 @@ function blocks(text) {
  *  embed:false 면 html 블록을 그리지 않고 코드로만 보여 줘요(타임라인 카드처럼 가벼워야 하는 곳).
  *  speakers: 말머리 목록(대사·말풍선의 색과 쪽을 정해요).
  *  hideImages / veil: 사진 미리보기 방지(위 참고). ```html 360 처럼 언어 뒤에 숫자를 쓰면 그 높이(px)로 그려요. */
-export function mdLite(src, { embed = true, hideImages = false, veil = false, speakers = [] } = {}) {
+export function mdLite(src, { embed = true, hideImages = false, veil = false, speakers = [], chat = null } = {}) {
   const text = String(src ?? '').replace(/\r\n/g, '\n');
   SPK = makeSpk(speakers);
+  OPT = normChat(chat);
   const html = text
     .split(/(```[\s\S]*?```)/g)
     .map((part) => {

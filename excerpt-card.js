@@ -1,7 +1,7 @@
 // 발췌 이미지 — 글에서 고른 문장을 글 모양(스킨)별 카드 이미지(PNG)로 저장해요.
 // 외부 라이브러리 없이 캔버스로 직접 그려서, 자간·행간·장평·배경 투명도·블러를 바로 조절할 수 있어요.
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
-import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, makeSpeakers, speakerOf, readableOn, mixHex } from './util.js';
+import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex } from './util.js';
 import { colorPicker } from './colorpicker.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
@@ -379,34 +379,48 @@ async function renderLayer(o, meta, photo, S) {
   };
   // 문단마다: 보통 글 / (메신저) 따옴표 대사 + 말머리 / @이름 말풍선 — 말머리 색 · 쪽 · 채움은 글의 말머리 설정을 따라요
   const spk = makeSpeakers(meta.speakers);
-  const BPX = 12, BPY = 8, bubW = innerW * 0.82 - BPX * 2;
+  const chatO = normChat(meta.chat), AV = 30; // 말풍선 사진 표시 · 대사 모양 · 따옴표 제거 / 프로필 사진 지름
+  const avImgs = new Map(); // 말머리 이름 → 프로필 사진(글에 같이 저장된 data 이미지라 저장해도 캔버스가 막히지 않아요)
+  if (chatO.avatar || chatO.say === 'profile') {
+    await Promise.all(spk.list.filter((x) => x.img).map(async (x) => {
+      try { const im = new Image(); im.src = x.img; await im.decode(); avImgs.set(x.name, im); } catch (e) { /* 깨진 사진은 건너뜀 */ }
+    }));
+  }
+  const BPX = 12, BPY = 8;
   const BUB_TINT = ['#eceeed', '#e6efff', '#ffe6f1', '#e3f6ea', '#eee7ff', '#fff0dc'];
   const lines = [];
-  let off = 0, bubSeq = 0;
+  let off = 0, bubSeq = 0, profSeq = 0, prevBub = '';
   T.split('\n').forEach((para) => {
     const start = off; off += [...para].length + 1;
-    if (!para.trim()) { lines.push({ t: '', blank: true }); return; }
+    if (!para.trim()) { lines.push({ t: '', blank: true }); prevBub = ''; return; }
     const bm = para.match(BUBBLE_RE);
-    const m = !bm && lay === 'messenger' ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
+    const sayOn = lay === 'messenger' || chatO.say !== 'plain' || chatO.unquote;
+    const m = !bm && sayOn ? para.match(SAY_RE) : null, open = m ? m[1].trim().slice(-1) : '';
     const say = !!m && !(open === '"' && m[3].includes('"'));
-    let pre = '', text = para, cut = 0, color = null, bub = null;
+    let pre = '', text = para, cut = 0, color = null, bub = null, prof = null, wrapW = innerW;
+    if (!bm) prevBub = '';
     if (bm) {
-      const sp = speakerOf(bm[1], spk);
+      const sp = speakerOf(bm[1], spk), pt = bubbleParts(bm[2]), cont = prevBub === bm[1], img = chatO.avatar ? avImgs.get(sp.who) || null : null;
+      prevBub = bm[1];
       const bg = sp.color ? (sp.solid ? sp.color : mixHex(sp.color, 22, '#ffffff')) : sp.s === 0 ? mix(acc, 24, '#ffffff') : BUB_TINT[sp.s];
-      text = bm[2]; cut = [...para].length - [...bm[2]].length;
+      text = pt.text; cut = [...para].length - [...bm[2]].length;
       const tx = sp.color && sp.solid ? readableOn(sp.color) : '#111513';
-      bub = { id: ++bubSeq, name: bm[1], side: sp.side, bg, tx, label: sp.color ? mixHex(sp.color, 70, '#000000') : '#5b6360' }; // 이름표는 말풍선 밖(위)에 있어서 어두운 색조
+      bub = { id: ++bubSeq, name: bm[1], side: sp.side, bg, tx, label: sp.color ? mixHex(sp.color, 70, '#000000') : '#5b6360', cont, img, time: pt.time, read: pt.read }; // 이름표는 말풍선 밖(위)에 있어서 어두운 색조
+      wrapW = innerW * 0.82 - BPX * 2 - (img ? AV + 8 : 0) - (pt.time || pt.read ? 52 : 0);
       color = tx;
     } else if (say) {
       const sp = speakerOf(m[2], spk);
-      pre = `${sp.who || realAuthor} : `; text = m[3]; cut = [...m[1]].length;
+      const nm = sp.who || realAuthor;
+      pre = chatO.say === 'script' ? `${nm} | ` : chatO.say === 'plain' && lay === 'messenger' ? `${nm} : ` : '';
+      text = m[3]; cut = [...m[1]].length;
       color = sp.color || (sp.s ? SPEAKER_COLORS[sp.s] : bodyInk);
+      if (chatO.say === 'profile') { prof = { id: ++profSeq, img: avImgs.get(sp.who) || null, ini: nm.slice(0, 1), color: sp.color || SPEAKER_COLORS[sp.s] || '#111513' }; wrapW = innerW - AV - 10; }
     }
     const plen = [...pre].length, src = (g) => (g >= plen ? start + cut + g - plen : -1);
-    wrapLines(pre + text, bub ? bubW : innerW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : null) * sx + ls).forEach((l) => {
+    wrapLines(pre + text, wrapW, (ch, g) => mStyled(ch, src(g) >= 0 ? ST[src(g)] : null) * sx + ls).forEach((l) => {
       const f = [], sy = []; let k = 0;
       for (const _ of l.t) { const q = src(l.s + k); f.push(q >= 0 && !!MK[q]); sy.push(q >= 0 ? ST[q] || null : null); k++; }
-      lines.push({ ...l, color, bub, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
+      lines.push({ ...l, color, bub, prof, flags: f.some(Boolean) ? f : null, styles: sy.some(Boolean) ? sy : null });
     });
   });
 
@@ -541,7 +555,7 @@ async function renderLayer(o, meta, photo, S) {
   // ── 본문 ──
   y += (o._pad || 0) / 2; // 정한 비율보다 글이 짧으면 카드를 늘리고 글은 가운데로
   const bodyTop = y;
-  D.bubbles = [];
+  D.bubbles = []; D.avatars = [];
   const bodyItem = (l) => {
     const it = mk(l.t, x0, y, lhPx, bodyFont, l.color || bodyInk, mBody, sx, ls, 'body');
     it.size = SIZE;
@@ -559,14 +573,35 @@ async function renderLayer(o, meta, photo, S) {
     if (l.blank) { y += lhPx * 0.55; gi++; continue; }
     if (l.bub) { // 같은 말풍선의 줄들을 한 상자로
       let gj = gi; while (gj < lines.length && lines[gj].bub?.id === l.bub.id) gj++;
-      const its = lines.slice(gi, gj).map(bodyItem), b = l.bub;
-      const bw = Math.max(...its.map((i) => i.w)) + BPX * 2, bx = b.side === 'r' ? x0 + innerW - bw : x0;
-      const lf = `700 11px ${F_UI}`, lm = measurer(mc, lf), lab = mk(b.name, 0, y, 15, lf, b.label, lm, 1, 0, 'misc');
-      lab.x = b.side === 'r' ? x0 + innerW - lab.w - 4 : x0 + 4; items.push(lab); y += 15;
+      const its = lines.slice(gi, gj).map(bodyItem), b = l.bub, avW = b.img ? AV + 8 : 0;
+      const bw = Math.max(...its.map((i) => i.w)) + BPX * 2, bx = b.side === 'r' ? x0 + innerW - avW - bw : x0 + avW;
+      if (b.cont) y -= 4; // 같은 사람이 이어 말하면 이름 없이 바짝 붙여요
+      const top0 = y;
+      if (!b.cont) { // 이름은 말풍선 위
+        const lf = `700 11px ${F_UI}`, lm = measurer(mc, lf), lab = mk(b.name, 0, y, 15, lf, b.label, lm, 1, 0, 'misc');
+        lab.x = b.side === 'r' ? x0 + innerW - avW - lab.w - 4 : x0 + avW + 4; items.push(lab); y += 15;
+        if (b.img) D.avatars.push({ x: b.side === 'r' ? x0 + innerW - AV : x0, y: top0, r: AV / 2, img: b.img });
+      }
       const by = y; y += BPY;
       its.forEach((it) => { it.x = bx + BPX; it.y = y; y += lhPx; items.push(it); });
-      y += BPY; D.bubbles.push({ x: bx, y: by, w: bw, h: y - by, bg: b.bg, side: b.side });
+      y += BPY; D.bubbles.push({ x: bx, y: by, w: bw, h: y - by, bg: b.bg, side: b.side, cont: b.cont });
+      if (b.time || b.read) { // 말풍선 옆(바깥쪽) 아래쪽에 읽음 · 시간
+        const mf = `400 10px ${F_UI}`, mm = measurer(mc, mf), rows = [];
+        if (b.read) rows.push(['읽음', mix(acc, 70, '#000000')]);
+        if (b.time) rows.push([b.time, '#7b8480']);
+        rows.forEach(([txt, col], k) => {
+          const mi = mk(txt, 0, y - 13 * (rows.length - k), 13, mf, col, mm, 1, 0, 'misc');
+          mi.x = b.side === 'r' ? bx - 6 - mi.w : bx + bw + 6; items.push(mi);
+        });
+      }
       y += 6; gi = gj; continue;
+    }
+    if (l.prof) { // 프로필형 대사: 사진 | 대사
+      let gj = gi; while (gj < lines.length && lines[gj].prof?.id === l.prof.id) gj++;
+      const top = y;
+      lines.slice(gi, gj).map(bodyItem).forEach((it) => { it.x = x0 + AV + 10; it.y = y; y += lhPx; items.push(it); });
+      D.avatars.push({ x: x0, y: top, r: AV / 2, img: l.prof.img, ini: l.prof.ini, color: l.prof.color });
+      y = Math.max(y, top + AV + 2); gi = gj; continue;
     }
     const it = bodyItem(l);
     if (o.align === 'center') it.x = x0 + (innerW - it.w) / 2;
@@ -883,11 +918,22 @@ async function renderLayer(o, meta, photo, S) {
 
   // 4-2) 말풍선 상자(@이름 말풍선) — 쪽(왼쪽/오른쪽)에 따라 꼬리 쪽 모서리만 작게
   D.bubbles.forEach((bb) => {
-    const r = 14, t = 4, tl = r, tr = r, br = bb.side === 'r' ? t : r, bl = bb.side === 'r' ? r : t, { x, y: by, w, h: hh } = bb;
+    const r = 14, t = bb.cont ? r : 4, tl = r, tr = r, br = bb.side === 'r' ? t : r, bl = bb.side === 'r' ? r : t, { x, y: by, w, h: hh } = bb;
     c.beginPath(); c.moveTo(x + tl, by); c.lineTo(x + w - tr, by); c.arcTo(x + w, by, x + w, by + tr, tr);
     c.lineTo(x + w, by + hh - br); c.arcTo(x + w, by + hh, x + w - br, by + hh, br);
     c.lineTo(x + bl, by + hh); c.arcTo(x, by + hh, x, by + hh - bl, bl); c.lineTo(x, by + tl); c.arcTo(x, by, x + tl, by, tl); c.closePath();
     c.fillStyle = bb.bg; c.fill();
+  });
+
+  // 4-3) 프로필 사진(말풍선 옆 · 프로필형 대사) — 사진이 없으면 이름 첫 글자 동그라미
+  D.avatars.forEach((a) => {
+    c.save(); c.beginPath(); c.arc(a.x + a.r, a.y + a.r, a.r, 0, Math.PI * 2); c.clip();
+    if (a.img) {
+      const k = Math.max((2 * a.r) / a.img.width, (2 * a.r) / a.img.height), iw = a.img.width * k, ih = a.img.height * k;
+      c.drawImage(a.img, a.x + a.r - iw / 2, a.y + a.r - ih / 2, iw, ih);
+    } else { c.fillStyle = mix(a.color, 14, '#ffffff'); c.fillRect(a.x, a.y, a.r * 2, a.r * 2); }
+    c.restore();
+    if (!a.img) { c.save(); c.fillStyle = a.color; c.font = `700 ${a.r}px ${F_UI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(a.ini || '', a.x + a.r, a.y + a.r + 1); c.restore(); }
   });
 
   // 5) 글자 — 제목·출처는 또렷하게, 본문은 ‘글자 블러’만큼(전체 또는 [[b]]로 지정한 부분만) 흐리게
@@ -1058,12 +1104,15 @@ export function openExcerptDialog({ post, text }) {
     title: clean(post.title),
     author: clean(post.anonymous ? '익명' : post.authorName || (free ? storage.get('loog.xc.author') || '나' : 'anonymous')),
     date: clean(formatDate(post.createdAt || new Date(), false)),
-    speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid }
+    speakers: normSpeakers(post.speakers), // 말머리 목록 { name, color, side, solid, img }
+    chat: normChat(post.chatOpts),         // 말풍선 사진 · 대사 모양 · 따옴표 제거
   };
-  let photo = null, token = 0, raf = 0, closed = false;
+  let photo = null, token = 0, raf = 0, closed = false, focused = false;
   const sliders = {}, redraws = {};
   const model = toModel(o.text);
   const plain = () => model.chars.join('');
+  const needsRaw = () => /(^|\n)@[^\s@:："“”]{1,12}\s+\S/.test(plain())
+    || ((o.skin === 'messenger' || meta.chat.say !== 'plain' || meta.chat.unquote) && /(^|\n)\s*(?:[^\s:："“”@]{1,12}\s*[:：]\s*)?["“].+["”]\s*(?=\n|$)/.test(plain()));
 
   // 미리보기 — 글자는 카드 위에 투명한 입력칸을 얹어 그 자리에서 바로 고쳐요(입력칸·서식 표시는 안 보여요)
   const host = h('div', { class: 'xc-cv' });
@@ -1083,13 +1132,16 @@ export function openExcerptDialog({ post, text }) {
       letterSpacing: `${(X.ls / X.sx) * a}px`, caretColor: X.ink, textAlign: X.align,
       transform: `scaleX(${X.sx})`, transformOrigin: '0 0',
     });
+    const rawOn = focused && needsRaw(), tc = rawOn ? X.ink : 'transparent';
+    ta2.style.color = tc; ta2.style.webkitTextFillColor = tc;
     ta2.style.height = '0px';
     ta2.style.height = `${Math.max(ta2.scrollHeight, X.body.h * a)}px`;
   };
   const paint = async () => {
     const my = ++token;
     let cv;
-    try { cv = await renderCard({ ...o, editing: false }, meta, photo, 1.5); } catch (e) { console.error(e); return; }
+    const raw = focused && needsRaw(); // 말풍선·대사 줄은 완성 모양과 글자 자리가 달라서, 고치는 동안만 평평한 글로 보여 줘요
+    try { cv = await renderCard(raw ? { ...o, editing: true, text: o.text.replace(/^/gm, '\u200b') } : { ...o, editing: false }, meta, photo, 1.5); } catch (e) { console.error(e); return; }
     if (my !== token || closed) return;
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '발췌 이미지 미리보기');
     const old = host.querySelector('canvas');
@@ -1158,6 +1210,9 @@ export function openExcerptDialog({ post, text }) {
   const onType = (el, other) => () => { patchModel(model, el.value); other.value = plain(); commit(); };
   ta.addEventListener('input', onType(ta, ta2));
   ta2.addEventListener('input', onType(ta2, ta));
+  const repaint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); };
+  ta2.addEventListener('focus', () => { focused = true; if (needsRaw()) repaint(); });
+  ta2.addEventListener('blur', () => { const was = focused && needsRaw(); focused = false; if (was) repaint(); });
   const activeTa = () => (document.activeElement === ta ? ta : ta2);
   const rangeOf = (el) => [[...el.value.slice(0, el.selectionStart)].length, [...el.value.slice(0, el.selectionEnd)].length];
 
@@ -1398,11 +1453,15 @@ export function openExcerptDialog({ post, text }) {
 /** 선택한 글을 문자열로. 말풍선(@이름 내용)과 대사(이름: "말")는 원래 쓴 모양으로 되살려요 */
 function selectionText(sel, range) {
   const frag = range.cloneContents();
-  if (!frag.querySelector('.bub, .say')) return sel.toString().trim();
+  if (!frag.querySelector('.bub-row, .bub, .say')) return sel.toString().trim();
   const box = document.createElement('div');
   box.append(frag);
-  box.querySelectorAll('.bub').forEach((b) => b.replaceWith(document.createTextNode(`\n@${b.querySelector('b')?.textContent || ''} ${b.querySelector('span')?.textContent || ''}\n`)));
-  box.querySelectorAll('.say').forEach((q) => q.replaceWith(document.createTextNode(`\n${q.dataset.who ? q.dataset.who + ': ' : ''}${q.textContent}\n`)));
+  box.querySelectorAll('.bub-row').forEach((r) => { // 이름 · 말풍선 · [시간 읽음] 을 @이름 내용 [시간 읽음] 으로
+    const tag = [r.querySelector('.rd') ? '읽음' : '', r.querySelector('.tm')?.textContent || ''].filter(Boolean).join(' ');
+    r.replaceWith(document.createTextNode(`\n@${r.dataset.who || ''} ${r.querySelector('.bub')?.textContent || ''}${tag ? ` [${tag}]` : ''}\n`));
+  });
+  box.querySelectorAll('.bub').forEach((b) => b.replaceWith(document.createTextNode(`\n${b.textContent}\n`))); // 일부만 드래그한 말풍선
+  box.querySelectorAll('.say').forEach((q) => q.replaceWith(document.createTextNode(`\n${q.dataset.who ? q.dataset.who + ': ' : ''}${q.querySelector('.say-t')?.textContent ?? q.textContent}\n`)));
   box.querySelectorAll('br').forEach((b) => b.replaceWith(document.createTextNode('\n')));
   box.querySelectorAll('p, li, h1, h2, h3, blockquote, div').forEach((n) => n.append(document.createTextNode('\n')));
   return box.textContent.replace(/\n{3,}/g, '\n\n').trim();
