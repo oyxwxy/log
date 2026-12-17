@@ -3,6 +3,7 @@
 // (캔버스라서 글 화면의 CSS와는 따로 그려요. 스킨 모양을 바꾸면 renderCard 의 skin 별 부분도 같이 손봐 주세요.)
 import { peoplePanel } from './people-panel.js';
 import { h, toast, storage, formatDate, loadBitmap, makeDraggable, SAY_RE, BUBBLE_RE, SPEAKER_COLORS, accentPalette, normSpeakers, normChat, bubbleParts, makeSpeakers, speakerOf, readableOn, mixHex, readLine, readTalkDefaults, applySpkPreset } from './util.js';
+import { MOBILE_Q, isTouch, fitViewport, touchStage, saveSheet } from './xc-touch.js';
 import { colorPicker } from './colorpicker.js';
 import { SKINS, skinOf } from './skins.js';
 import { ICON } from './ascii-art.js';
@@ -1083,7 +1084,7 @@ const alignIcon = (k) => `<svg viewBox="0 0 16 12.5" width="16" height="13" aria
 /** post 가 없거나 id 가 없으면 ‘기본 발췌기’(글과 상관없이 아무 글이나 붙여 넣어 만드는 모드)예요 */
 const memDrafts = new Map(); // 잠긴 글은 브라우저에 남기지 않고 새로고침 전까지만 기억해요
 export function openExcerptDialog({ post, text }) {
-  openDialog?.close();
+  openDialog?.close(true);
   post = post || {};
   const free = !post.id;
   const okHex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
@@ -1123,7 +1124,7 @@ export function openExcerptDialog({ post, text }) {
     kept = false; memDrafts.delete(dKey); storage.set(dKey, 'null');
     openExcerptDialog({ post, text: draft?.src ?? src });
   };
-  let photo = null, token = 0, raf = 0, closed = false;
+  let zoom = null, photo = null, token = 0, raf = 0, closed = false;
   const sliders = {}, redraws = {}, painters = [];
   const model = toModel(o.text);
   const plain = () => model.chars.join('');
@@ -1183,7 +1184,8 @@ export function openExcerptDialog({ post, text }) {
   };
   const toCard = (g, e) => {
     const r = g.cv.getBoundingClientRect();
-    return [((e.clientX - r.left - g.offX) / g.cs - g.X.tf[4]) / g.X.tf[0], ((e.clientY - r.top - g.offY) / g.cs - g.X.tf[5]) / g.X.tf[0]];
+    const z = zoom?.view.z || 1;
+    return [(((e.clientX - r.left) / z - g.offX) / g.cs - g.X.tf[4]) / g.X.tf[0], (((e.clientY - r.top) / z - g.offY) / g.cs - g.X.tf[5]) / g.X.tf[0]];
   };
   const setSel = (a, f) => {
     const v = ta2.value, ua = c2u(v, a), uf = c2u(v, f);
@@ -1193,7 +1195,7 @@ export function openExcerptDialog({ post, text }) {
   function paintSel() { // 선택 영역 · 깜빡이는 커서를 카드 위에 그려요
     selLayer.replaceChildren();
     const g = geom();
-    if (!g || document.activeElement !== ta2) return;
+    if (!g || (document.activeElement !== ta2 && !(isTouch() && ta2.selectionStart !== ta2.selectionEnd))) return;
     const { X } = g, L = X.cmap, { s, e, focus } = getSel(), k = X.tf[0] * g.cs;
     const px = (x) => g.offX + (X.tf[4] + x * X.tf[0]) * g.cs, py = (y) => g.offY + (X.tf[5] + y * X.tf[0]) * g.cs;
     if (s !== e) {
@@ -1204,15 +1206,26 @@ export function openExcerptDialog({ post, text }) {
         if (x0 != null) selLayer.append(h('i', { class: 'xc-selr', style: { left: `${px(x0)}px`, top: `${py(l.y)}px`, width: `${(x1 - x0) * k}px`, height: `${l.h * k}px` } }));
       });
     }
+    if (s !== e && isTouch()) {
+      const ends = [...selLayer.querySelectorAll('.xc-selr')];
+      [['s', ends[0], 'left'], ['e', ends[ends.length - 1], 'right']].forEach(([end, r, side]) => r && selLayer.append(h('b', { class: 'xc-hd', 'data-end': end,
+        style: { left: `${parseFloat(r.style.left) + (side === 'right' ? parseFloat(r.style.width) : 0)}px`, top: `${parseFloat(r.style.top) + parseFloat(r.style.height)}px` } })));
+    }
     const li = lineOf(L, focus), pos = li >= 0 ? caretAt(L[li], focus) : { x: X.body.x, y: X.body.y, h: X.lhPx };
     if (s === e) selLayer.append(h('i', { class: 'xc-caret', style: { left: `${px(pos.x)}px`, top: `${py(pos.y)}px`, height: `${pos.h * k}px`, background: X.ink } }));
     Object.assign(ta2.style, { left: `${px(pos.x)}px`, top: `${py(pos.y)}px`, height: `${pos.h * k}px` }); // 한글 조합 창이 커서 옆에 뜨게
   }
   const place = paintSel;
+  let painting = false, again = false;
   const paint = async () => {
+    if (painting) { again = true; return; }
+    painting = true;
+    try { await draw1(); } finally { painting = false; if (again && !closed) { again = false; paint(); } }
+  };
+  const draw1 = async () => {
     const my = ++token;
     let cv;
-    try { cv = await renderCard({ ...o, editing: false }, meta, photo, 1.5); } catch (e) { console.error(e); return; }
+    try { cv = await renderCard({ ...o, editing: false }, meta, photo, isTouch() ? 2 : 1.5); } catch (e) { console.error(e); return; }
     if (my !== token || closed) return;
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '발췌 이미지 미리보기');
     const old = host.querySelector('canvas');
@@ -1223,7 +1236,7 @@ export function openExcerptDialog({ post, text }) {
     hint.textContent = notes.join(' ');
     const dm = document.querySelector('.xc-dims');
     if (dm) dm.textContent = `${o.outW} × ${Math.round((o.outW * cv.height) / cv.width)}px`;
-    place();
+    zoom?.apply(); place();
   };
   const change = () => {
     if (free) { storage.set('loog.xc.skin', o.skin); storage.set('loog.xc.accent', o.accent); }
@@ -1283,7 +1296,8 @@ export function openExcerptDialog({ post, text }) {
   ta2.addEventListener('input', onType(ta2, ta));
   const queueSel = () => requestAnimationFrame(paintSel);
   ['focus', 'blur', 'select', 'keyup', 'input'].forEach((ev) => ta2.addEventListener(ev, queueSel));
-  document.addEventListener('selectionchange', () => { if (document.activeElement === ta2) queueSel(); });
+  const onSel = () => { if (document.activeElement === ta2) queueSel(); };
+  document.addEventListener('selectionchange', onSel);
   ta2.addEventListener('input', () => { hintLine = -1; goalX = null; });
   ta2.addEventListener('keydown', (e) => { // 위·아래·Home·End 는 카드에 보이는 줄 기준으로 움직여요
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -1445,7 +1459,7 @@ export function openExcerptDialog({ post, text }) {
     }
     // 다시 그리면 캔버스가 교체되므로, 크기는 끌기 시작할 때 한 번만 재요
     const w = g.cv.width, hh = g.cv.height, k = Math.max(w / photo.width, hh / photo.height) * (o.bgZoom / 100);
-    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, sc: 1 / g.cs, ow: photo.width * k - w, oh: photo.height * k - hh }; host.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, bx: o.bgX, by: o.bgY, sc: 1 / (g.cs * (zoom?.view.z || 1)), ow: photo.width * k - w, oh: photo.height * k - hh }; host.setPointerCapture(e.pointerId);
   });
   host.addEventListener('pointermove', (e) => {
     if (tsel) {
@@ -1464,6 +1478,45 @@ export function openExcerptDialog({ post, text }) {
   });
   const endDrag = () => { drag = null; tsel = null; };
   host.addEventListener('pointerup', endDrag); host.addEventListener('pointercancel', endDrag);
+  const wordAt = (x, y) => {
+    const g = geom();
+    if (!g) return null;
+    const [cx, cy] = toCard(g, { clientX: x, clientY: y }), { p } = hit(g, cx, cy), ch = [...ta2.value];
+    let a = p, b = p;
+    while (a > 0 && !/\s/.test(ch[a - 1])) a--;
+    while (b < ch.length && !/\s/.test(ch[b])) b++;
+    return b > a ? [a, b] : null;
+  };
+  // 터치: 선택만 할 땐 키보드를 띄우지 않고, 탭하면 띄워요
+  const keyboard = (on) => {
+    const mode = on ? 'text' : 'none';
+    if (ta2.inputMode !== mode) { ta2.blur(); ta2.inputMode = mode; }
+    ta2.focus({ preventScroll: true });
+  };
+  zoom = touchStage(stage, host, {
+    word: wordAt,
+    pos(x, y) { const g = geom(); if (!g) return 0; const [cx, cy] = toCard(g, { clientX: x, clientY: y }), r = hit(g, cx, cy); hintLine = r.atEnd ? r.li : -1; goalX = null; return r.p; },
+    select: (a, f) => setSel(a, f),
+    otherEnd(end) { const { s: a, e: b } = getSel(); return end === 's' ? b : a; },
+    finish(a, f, typing) { const keep = a == null ? getSel() : { anchor: a, focus: f }; keyboard(typing); setSel(keep.anchor, keep.focus); },
+    photoDrag(x, y) {
+      const g = geom();
+      if (!g || !(o.backdrop === 'photo' && photo)) return false;
+      const [cx, cy] = toCard(g, { clientX: x, clientY: y });
+      if (inText(g, cx, cy)) return false;
+      const w = g.cv.width, hh = g.cv.height, k = Math.max(w / photo.width, hh / photo.height) * (o.bgZoom / 100);
+      drag = { x, y, bx: o.bgX, by: o.bgY, sc: 1 / (g.cs * zoom.view.z), ow: photo.width * k - w, oh: photo.height * k - hh };
+      return true;
+    },
+    movePhoto(x, y) {
+      if (!drag) return;
+      const { sc, ow, oh } = drag;
+      if (ow > 1) o.bgX = clamp(Math.round(drag.bx + (((x - drag.x) * sc) / (ow / 2)) * 100), -100, 100);
+      if (oh > 1) o.bgY = clamp(Math.round(drag.by + (((y - drag.y) * sc) / (oh / 2)) * 100), -100, 100);
+      change();
+    },
+    endDrag: () => { drag = null; },
+  });
   host.addEventListener('dblclick', (e) => { // 두 번 누르면 단어 선택
     const g = geom();
     if (!g || !e.target.closest('canvas')) return;
@@ -1578,9 +1631,15 @@ export function openExcerptDialog({ post, text }) {
   const onKey = (e) => { if (e.key === 'Escape') { if (!shapePop.hidden) closePop(); else close(); } };
   const onDown = (e) => { if (!shapePop.hidden && !e.target.closest('.xc-shapewrap')) closePop(); };
   document.addEventListener('pointerdown', onDown);
-  function close() {
+  let unfit = null, sheet = null;
+  const onPop = () => close(true);
+  function close(keepHistory) {
     if (closed) return;
     closed = true; token++;
+    unfit?.(); sheet?.close(); sizeRO.disconnect();
+    window.removeEventListener('popstate', onPop);
+    document.removeEventListener('selectionchange', onSel);
+    if (keepHistory !== true && history.state?.xc) history.back(); // 버튼으로 닫으면 쌓은 기록도 지워요
     cancelAnimationFrame(raf);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', place);
@@ -1590,7 +1649,13 @@ export function openExcerptDialog({ post, text }) {
     if (openDialog?.close === close) openDialog = null;
   }
   const head = h('div', { class: 'modal-head' }, h('span', { class: 'modal-t' }, h('i', {}, '▣'), '발췌 이미지'),
-    h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: close }, '✕'));
+    h('button', { class: 'x', type: 'button', 'aria-label': '닫기', onClick: () => close() }, '✕'));
+  const headSave = h('button', { type: 'button', class: 'btn xc-headsave', onClick() {
+    ta2.blur();
+    sheet?.close();
+    sheet = saveSheet(modal, { make: exportBlob, name: fileName, sizes: [720, 1080, 1440, 2160], size: () => o.outW, setSize(v) { o.outW = v; redraws.outW?.(); change(); } });
+  } }, '저장');
+  head.insertBefore(headSave, head.lastChild);
   const resSeg = seg('저장 가로 크기(px)', 'outW', [[720, '720'], [1080, '1080'], [1440, '1440'], [2160, '2160']]);
   const left = h('div', { class: 'xc-left' }, fmtBar, h('div', { class: 'xc-prev' }, stage), hint,
     h('div', { class: 'xc-actions' }, saveBtn, copyBtn, shareBtn, h('span', { class: 'xc-grow' }), h('span', { class: 'xc-dims' }), resSeg));
@@ -1601,6 +1666,13 @@ export function openExcerptDialog({ post, text }) {
   document.body.classList.add('modal-open');
   document.addEventListener('keydown', onKey);
   openDialog = { close };
+  const sizeRO = new ResizeObserver(() => { zoom.apply(); place(); });
+  sizeRO.observe(stage);
+  if (window.matchMedia?.(MOBILE_Q).matches) { // 휴대폰: 뒤로가기 = 편집기 닫기
+    if (!history.state?.xc) history.pushState({ ...history.state, xc: true }, '');
+    window.addEventListener('popstate', onPop);
+  }
+  unfit = fitViewport(modal, () => requestAnimationFrame(place));
   paint();
   return { close };
 }
@@ -1644,7 +1716,9 @@ export function attachExcerpt({ bodyEl, post }) {
     const rect = v.r.getBoundingClientRect(), coarse = window.matchMedia?.('(pointer: coarse)').matches;
     btn.hidden = false;
     const w = btn.offsetWidth || 120;
-    let top = coarse ? rect.bottom + 12 : rect.top - 46;
+    btn.classList.toggle('docked', !!coarse);
+    if (coarse) { btn.style.top = btn.style.left = ''; return; }
+    let top = rect.top - 46;
     if (top < 8) top = rect.bottom + 10;
     btn.style.top = `${clamp(top, 8, window.innerHeight - 52)}px`;
     btn.style.left = `${clamp(rect.left + rect.width / 2 - w / 2, 8, window.innerWidth - w - 8)}px`;

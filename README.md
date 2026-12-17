@@ -8,7 +8,7 @@ index.html  style.css
 main.js(라우터·상단바)  util.js  config.js(imgbb 키)  firebase.js  store.js
 ascii-bg.js(ASCII 3D 월드 배경)  hero3d.js(홈 상단 실제 3D 오브젝트)
 home.js(공용 타임라인)  post.js  comments.js  editor.js(3단계 글쓰기)  auth.js  me.js  user.js  admin.js  invite-ui.js  skins.js  ascii-art.js(모양별 ASCII 아이콘)
-excerpt-card.js(발췌 이미지)  remote.js(글자 크기 리모콘)  lock.js(글 비밀번호 암호화)  keypad3d.js(3D 숫자 키패드)  stars3d.js(히어로 옆 별: 다이얼·슬롯 모델 + 아스키 변환 쉐이더)  postlook.js(글 모양 공용 조각)  wall.js(프로필 메모벽)  game.js(/game 직접 주소용)  nav3d.js(다이얼 · 슬롯 · 메모벽 3D 팝업)
+excerpt-card.js(발췌 이미지)  xc-touch.js(발췌 에디터 터치·키보드·저장 시트)  remote.js(글자 크기 리모콘)  lock.js(글 비밀번호 암호화)  keypad3d.js(3D 숫자 키패드)  stars3d.js(히어로 옆 별: 다이얼·슬롯 모델 + 아스키 변환 쉐이더)  postlook.js(글 모양 공용 조각)  wall.js(프로필 메모벽)  game.js(/game 직접 주소용)  nav3d.js(다이얼 · 슬롯 · 메모벽 3D 팝업)
 firestore.rules  firestore.indexes.json
 ```
 - 공용 타임라인: 공개 글을 모두 한 피드에 실시간(onSnapshot)으로 보여줘요.

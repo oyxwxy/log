@@ -160,6 +160,7 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function open() {
     hsv = hexToHsv(cur);
+    openW = window.innerWidth;
     api = build();
     // 팝업을 body 로 빼서 화면 기준(fixed)으로 띄워요 — 부모 칸이 밀리거나 가로로 늘어나지 않아요
     document.body.append(pop);
@@ -174,7 +175,7 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
     } else { pop.style.left = pop.style.top = ''; }
     document.addEventListener('pointerdown', onDoc);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', onResize);
     document.addEventListener('scroll', onScroll, true);
     if (!compact) setTimeout(() => api.focus(), 0); // 꾸밈용 작은 피커는 글자 선택을 풀지 않게 포커스를 안 가져와요
   }
@@ -184,10 +185,12 @@ export function colorPicker({ value = '#1fd17f', onChange, compact = false, titl
     if (pop.parentNode !== el) el.append(pop);
     document.removeEventListener('pointerdown', onDoc);
     document.removeEventListener('keydown', onKey);
-    window.removeEventListener('resize', close);
+    window.removeEventListener('resize', onResize);
     document.removeEventListener('scroll', onScroll, true);
   }
-  const onScroll = (e) => { if (!pop.contains(e.target)) close(); };
+  let openW = window.innerWidth;
+  const onResize = () => { if (window.innerWidth !== openW) close(); }; // 키보드가 올라와도 닫히지 않게
+  const onScroll = (e) => { if (window.innerWidth > 560 && !pop.contains(e.target)) close(); };
   if (compact) { // 눌러도 글자 선택이 풀리지 않게
     const keep = (e) => { if (!e.target.closest('input')) e.preventDefault(); };
     trigger.addEventListener('mousedown', keep);

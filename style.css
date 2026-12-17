@@ -1389,3 +1389,85 @@ pre.code { margin: 0.6em 0; padding: 0.8rem 1rem; background: var(--tint-1); bor
 .pp-line .cp { flex: none; } .pp-line .cp.dim { opacity: 0.5; }
 .pp-line select.spk-mode { flex: 1 1 7rem; width: auto; }
 .spk-row select.spk-mode { width: auto; }
+
+/* ───────── 휴대폰 최적화 ───────── */
+.xc-headsave { display: none; }
+.xc-fit { position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 5; padding: 0.35rem 0.8rem; border: 0; border-radius: 99px; background: var(--ink); color: var(--on-ink); font: 700 0.85rem var(--f-ui); }
+.xc-fit[hidden] { display: none; }
+.xc-hd { position: absolute; width: 36px; height: 36px; margin-left: -18px; pointer-events: auto; touch-action: none; transform: scale(calc(1 / var(--z, 1))); transform-origin: 50% 0; }
+.xc-hd::after { content: ''; position: absolute; left: 10px; top: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.xc-float.docked { left: 50%; top: auto; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 0.7rem 1.4rem; }
+.xc-save { position: absolute; inset: 0; z-index: 30; display: grid; align-items: end; background: rgba(0, 0, 0, 0.55); }
+.xc-save-card { display: grid; gap: 0.6rem; max-height: 100%; overflow: auto; padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--card-solid); }
+.xc-save img { justify-self: center; max-width: 100%; max-height: 46dvh; -webkit-touch-callout: default; }
+.xc-save p { margin: 0; text-align: center; }
+.xc-save-btns { display: flex; flex-wrap: wrap; gap: 0.5rem; } .xc-save-btns > * { flex: 1 1 auto; justify-content: center; text-align: center; text-decoration: none; } .xc-save-btns [hidden] { display: none; }
+
+@media (pointer: coarse) {
+  input:not([type='range']), textarea, select, .xc-num, .cp-hex, .xc-edit { font-size: 16px !important; } /* iOS 자동 확대 방지 */
+  button, .chip-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .x { width: 44px; height: 44px; }
+  input[type='range'] { height: 36px; touch-action: pan-y; }
+  input[type='range']::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -11px; }
+  input[type='range']::-moz-range-thumb { width: 22px; height: 22px; }
+  .xc-st, .xc-reset { width: 40px; height: 40px; }
+  .xc-fmtb, .xc-fmtb.f-al, .xc-fmt .cp.compact .cp-trigger { min-width: 40px; height: 40px; }
+  .xc-dot, .cp-row .cp-sw { width: 34px; height: 34px; }
+  .xc-seg button, .xc-field input { min-height: 40px; }
+  .xc-cv, .xc-stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .imged-crop .hd { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+  .imged-crop .hd::after { inset: 14px; }
+  .imged-chips .chip-btn { min-height: 40px; }
+}
+
+@media (max-width: 560px) {
+  .cp-pop, .cp-pop.portal { bottom: calc(var(--kb, 0px) + 0.5rem); max-height: calc(100dvh - var(--kb, 0px) - 1rem); overflow: auto; }
+  .imged-head { padding-top: calc(0.7rem + env(safe-area-inset-top, 0px)); }
+  .imged-panel { padding-bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* 발췌 에디터: 전체 화면 (위 미리보기 · 아래 조절판 · 맨 아래 탭) */
+@media (max-width: 859px), (max-height: 520px) and (pointer: coarse) {
+  .modal.xc-modal { display: block; padding: 0; top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); backdrop-filter: none; background: var(--card-solid); animation: none; }
+  .modal.xc-modal .xc-card { display: flex; flex-direction: column; width: 100%; height: 100%; max-height: none; overflow: hidden; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border: 0; border-radius: 0; }
+  .xc-card .modal-head { position: static; gap: 0.5rem; margin: 0; padding: 0.35rem 0.7rem; }
+  .xc-card .modal-t { margin-right: auto; }
+  .xc-headsave { display: inline-flex; padding: 0.45rem 1.1rem; }
+  .xc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; padding: 0; }
+  .xc-left { display: contents; }
+  .xc-actions { display: none; }
+  .xc-prev { order: 1; flex: 1 1 0; min-height: 0; padding: 0 0.6rem; }
+  .xc-prev .xc-stage { position: relative; height: 100%; max-height: none; overflow: hidden; padding: 0.5rem; container-type: size; touch-action: none; }
+  .xc-stage .xc-cv { max-width: none; }
+  .xc-stage .xc-cv canvas { max-width: 100cqw; max-height: 100cqh; width: auto; height: auto; }
+  .xc-hint { order: 2; padding: 0.2rem 0.8rem 0; }
+  .xc-left > .xc-fmt { order: 3; flex: none; flex-wrap: nowrap; overflow-x: auto; margin: 0.4rem 0.6rem; scrollbar-width: none; }
+  .xc-fmt > * { flex: none; }
+  .xc-controls { order: 4; flex: none; height: 38%; display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--line); }
+  .xc-controls .xc-pane { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding: 0.7rem 0.9rem; }
+  .xc-controls .xc-pane .xc-pane { flex: none; overflow: visible; padding: 0; }
+  .xc-controls .xc-pane[hidden] { display: none; }
+  .xc-controls .xc-tabs { order: 2; position: static; flex: none; margin: 0; border-radius: 0; padding: 0.35rem 0.6rem calc(0.35rem + env(safe-area-inset-bottom, 0px)); }
+  .xc-tabs button { min-height: 44px; }
+  .xc-shapepop { position: fixed; left: 0.5rem; right: 0.5rem; top: auto; bottom: 0.5rem; width: auto; max-height: 70%; }
+  .xc-opt { min-height: 44px; }
+  /* 키보드가 올라온 동안 */
+  .xc-modal.kb .modal-head, .xc-modal.kb .xc-tabs, .xc-modal.kb .xc-hint, .xc-modal.kb-card .xc-controls { display: none; }
+  .xc-modal.kb:not(.kb-card) .xc-controls { height: 60%; }
+  .xc-modal.kb:not(.kb-card) .xc-fmt { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .xc-body { display: grid; grid-template-columns: minmax(0, 1fr) min(46%, 360px); grid-template-rows: minmax(0, 1fr) auto auto; }
+  .xc-prev { grid-column: 1; grid-row: 1; } .xc-hint { grid-column: 1; grid-row: 2; } .xc-left > .xc-fmt { grid-column: 1; grid-row: 3; }
+  .xc-controls, .xc-modal.kb:not(.kb-card) .xc-controls { grid-column: 2; grid-row: 1 / -1; height: auto; min-height: 0; border-top: 0; border-left: 1px solid var(--line); }
+  .xc-modal.kb-card .xc-body { grid-template-columns: minmax(0, 1fr); }
+}
+/* 높이가 낮은 조절판에서 줄이 겹치지 않게 */
+@media (max-width: 859px), (max-height: 520px) and (pointer: coarse) {
+  .xc-controls .xc-pane { display: flex; flex-direction: column; }
+  .xc-controls .xc-pane > * { flex: none; }
+}
+.xc-hd::after { left: 12px; width: 12px; height: 12px; }
+@media (max-width: 859px), (max-height: 520px) and (pointer: coarse) {
+  .xc-controls .xc-pane > .xc-row:has(input[aria-label='프리셋 이름']), .xc-controls .xc-pane > .xc-presets { order: 1; } /* 모양 고르기를 먼저 */
+}
